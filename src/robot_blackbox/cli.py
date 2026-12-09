@@ -136,14 +136,21 @@ def cmd_show(a: argparse.Namespace) -> int:
 
 
 def _verify_one(folder: Path, pubkey: Optional[str]) -> bool:
-    m = load_manifest(folder)
-    rec = m["files"]["recording"]
-    actual = sha256_file(folder / rec["path"])
-    hash_ok = actual == rec["sha256"]
-    key = load_public_key(pubkey) if pubkey else None
-    sig_ok, msg = verify_signature(m, key)
     print(f"{bold(folder.name)}")
-    print(f"  recording  {green('OK  sha256 matches') if hash_ok else red('FAIL recording was modified')}")
+    try:
+        m = load_manifest(folder)
+        rec = m["files"]["recording"]
+        rec_path = (folder / str(rec["path"])).resolve()
+        # a manifest may only point at files inside its own bundle
+        if folder.resolve() not in rec_path.parents:
+            raise ValueError(f"recording path escapes the bundle: {rec['path']!r}")
+        hash_ok = rec_path.is_file() and sha256_file(rec_path) == rec["sha256"]
+        key = load_public_key(pubkey) if pubkey else None
+        sig_ok, msg = verify_signature(m, key)
+    except Exception as e:  # a malformed or hostile manifest is a failed verification, never a crash
+        print(f"  manifest   {red('FAIL unreadable or malformed: ' + str(e)[:120])}")
+        return False
+    print(f"  recording  {green('OK  sha256 matches') if hash_ok else red('FAIL recording was modified or is missing')}")
     if m.get("signature"):
         print(f"  signature  {green('OK  ' + msg) if sig_ok else red('FAIL ' + msg)}")
     else:
@@ -159,7 +166,11 @@ def _verify_chain(bundles: List[Path]) -> bool:
         except (OSError, ValueError):
             print(red(f"  unreadable manifest in {b.name}"))
             return False
-    ms.sort(key=lambda m: m.get("chain", {}).get("sequence", 0))
+    try:
+        ms.sort(key=lambda m: int(m.get("chain", {}).get("sequence", 0)))
+    except (TypeError, ValueError, AttributeError):
+        print(red("  chain      FAIL malformed chain fields"))
+        return False
     ok = True
     for prev, cur in zip(ms, ms[1:]):
         ps, cs = prev["chain"]["sequence"], cur["chain"]["sequence"]
@@ -169,6 +180,9 @@ def _verify_chain(bundles: List[Path]) -> bool:
         elif cur["chain"].get("previous_manifest_sha256") != manifest_digest(prev):
             print(red(f"  chain broken at #{cs}: previous incident was altered or replaced"))
             ok = False
+    if ok and len({m["chain"]["sequence"] for m in ms}) != len(ms):
+        print(red("  chain      FAIL duplicate sequence numbers (a bundle was copied in or replayed)"))
+        ok = False
     if ok:
         print(green(f"  chain      OK  {len(ms)} incidents, sequence {ms[0]['chain']['sequence']}..{ms[-1]['chain']['sequence']}, no gaps"))
     return ok
@@ -186,6 +200,11 @@ def cmd_verify(a: argparse.Namespace) -> int:
         print(red(f"no incident bundles in {target}"))
         return 1
     ok = all([_verify_one(b, a.pubkey) for b in bundles])
+    from .bundle import find_partial
+
+    partial = find_partial(target) if target.is_dir() else []
+    if partial:
+        print(dim(f"  note: {len(partial)} unfinished bundle(s) from a crash ({', '.join(p.name for p in partial[:3])})"))
     if len(bundles) > 1:
         ok = _verify_chain(bundles) and ok
     print(green("verified") if ok else red("verification FAILED"))

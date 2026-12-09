@@ -370,3 +370,25 @@ def test_write_failure_is_counted_and_cleaned(tmp_path, monkeypatch):
     bb.trigger("t2", t=T0 + 20)
     bb.close()
     assert len(bb.incidents) == 1
+
+
+def test_verify_rejects_hostile_manifest(tmp_path):
+    bb = make_bb(tmp_path)
+    bb.add_trigger(Threshold("c", "/wrench", field="force", reduce="norm", op=">", value=50))
+    folder = run_collision(bb)[0]
+    m = load_manifest(folder)
+    m["files"]["recording"]["path"] = "../../../etc/passwd"   # path traversal
+    (folder / "incident.json").write_text(json.dumps(m))
+    assert cli(["verify", str(folder)]) == 2
+    (folder / "incident.json").write_text("{not json")          # garbage
+    assert cli(["verify", str(folder)]) == 2
+
+
+def test_verify_catches_duplicated_bundle(tmp_path):
+    bb = make_bb(tmp_path)
+    bb.add_trigger(Threshold("c", "/wrench", field="force", reduce="norm", op=">", value=50, cooldown=0))
+    for i in range(1100):
+        bb.log("/wrench", {"force": [200.0 if i in (300, 700) else 1.0]}, t=T0 + i / 100)
+    folders = bb.close()
+    shutil.copytree(folders[0], folders[0].parent / (folders[0].name + "_copy"))
+    assert cli(["verify", str(tmp_path / "inc")]) == 2

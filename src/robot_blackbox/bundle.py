@@ -49,36 +49,54 @@ def new_incident_id(t_ns: int, name: str) -> str:
     return f"{stamp}_{safe}_{secrets.token_hex(3)}"
 
 
-_CHAIN_CHECKED: set = set()
-
-
 def _read_chain(out_dir: Path) -> Dict[str, Any]:
+    """Current head of the hash chain, recovering from a crash mid-commit.
+
+    Commit order for a bundle: write it into ``.tmp-<id>``, record it as ``pending``
+    in the chain file, rename the folder, then make it the new head. Whatever step a
+    crash interrupts, the next write either rolls the pending bundle forward or
+    discards it, so the chain never silently breaks.
+    """
     p = out_dir / CHAIN_FILE
-    chain = {"sequence": 0, "last_manifest_sha256": None}
+    chain: Dict[str, Any] = {"sequence": 0, "last_manifest_sha256": None}
     if p.exists():
         try:
             chain = json.loads(p.read_text())
         except (OSError, ValueError):
-            pass
-    key = str(out_dir.resolve())
-    if key not in _CHAIN_CHECKED:
-        # Once per process: if we crashed after writing a bundle but before updating the
-        # chain file, continue from the newest bundle on disk so the chain stays unbroken.
-        _CHAIN_CHECKED.add(key)
-        for b in find_bundles(out_dir):
-            try:
-                m = load_manifest(b)
-            except (OSError, ValueError):
-                continue
-            seq = m.get("chain", {}).get("sequence", 0)
-            if seq > chain["sequence"]:
-                chain = {"sequence": seq, "last_manifest_sha256": manifest_digest(m)}
+            chain = _rebuild_chain(out_dir)
+    else:
+        chain = _rebuild_chain(out_dir)
+    pend = chain.pop("pending", None)
+    if pend:
+        final, tmp = out_dir / pend["name"], out_dir / f".tmp-{pend['name']}"
+        if not final.exists() and tmp.exists() and (tmp / MANIFEST).exists():
+            os.replace(tmp, final)  # roll forward: the bundle was complete when we crashed
+        if final.exists():
+            chain = {"sequence": pend["sequence"], "last_manifest_sha256": pend["manifest_sha256"]}
+        _write_chain(out_dir, chain)
+    return chain
+
+
+def _rebuild_chain(out_dir: Path) -> Dict[str, Any]:
+    """No (readable) chain file: continue from the newest bundle on disk."""
+    chain: Dict[str, Any] = {"sequence": 0, "last_manifest_sha256": None}
+    for b in find_bundles(out_dir):
+        try:
+            m = load_manifest(b)
+        except (OSError, ValueError):
+            continue
+        seq = m.get("chain", {}).get("sequence", 0)
+        if seq > chain["sequence"]:
+            chain = {"sequence": seq, "last_manifest_sha256": manifest_digest(m)}
     return chain
 
 
 def _write_chain(out_dir: Path, chain: Dict[str, Any]) -> None:
     tmp = out_dir / (CHAIN_FILE + ".tmp")
-    tmp.write_text(json.dumps(chain, indent=2))
+    with open(tmp, "w") as f:
+        f.write(json.dumps(chain, indent=2))
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, out_dir / CHAIN_FILE)
 
 
@@ -219,8 +237,11 @@ def _write_bundle(
         sign_manifest(manifest, signing_key)
     (folder / MANIFEST).write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
     _fsync_dir_files(folder)
+    head = {"sequence": chain["sequence"] + 1, "last_manifest_sha256": manifest_digest(manifest)}
+    _write_chain(out_dir, {**chain, "pending": {"name": inc.incident_id, **{
+        "sequence": head["sequence"], "manifest_sha256": head["last_manifest_sha256"]}}})
     os.replace(folder, final)
-    _write_chain(out_dir, {"sequence": chain["sequence"] + 1, "last_manifest_sha256": manifest_digest(manifest)})
+    _write_chain(out_dir, head)
     folder = final
 
     if make_reports == "inline" or make_reports is True and not _subprocess_ok():
