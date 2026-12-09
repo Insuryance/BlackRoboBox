@@ -12,3 +12,4 @@ demo-out/
 *.pem
 *.pem.pub
 !tests/**/*.pem
+validation/results/quick/

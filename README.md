@@ -12,6 +12,7 @@
   <img src="https://img.shields.io/badge/python-3.9%E2%80%933.13-blue.svg" alt="Python 3.9-3.13">
   <img src="https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy%20%7C%20Kilted-22314E.svg" alt="ROS 2">
   <img src="https://img.shields.io/badge/format-MCAP-orange.svg" alt="MCAP">
+  <a href="docs/VALIDATION.md"><img src="https://img.shields.io/badge/validation-27%2F27%20checks-brightgreen.svg" alt="Validation: 27/27 checks"></a>
 </p>
 
 ---
@@ -74,7 +75,7 @@ while running:                                   # your control loop
     bb.log("/safety", {"estop": estop_pressed})
 ```
 
-`log()` takes about **6 µs** (a JSON encode and a deque append). Disk writes happen on a background thread. Wrap the loop in `with bb:` and any unhandled exception becomes a `fault` incident too.
+`log()` takes about **6 µs**. Even while a 260,000-message incident is being saved, 99.99% of calls finish within 0.5 ms (measured, see [validation](docs/VALIDATION.md)). Disk writes happen on a background thread, and reports render in a separate low-priority process. Wrap the loop in `with bb:` and any unhandled exception becomes a `fault` incident too.
 
 ### ROS 2
 
@@ -136,8 +137,11 @@ A shared schema means incidents can be compared **across robots, sites and vendo
 ### Tamper evidence that holds up
 
 - The recording is pinned by **SHA-256** in the manifest.
-- The manifest is signed with the robot's **Ed25519** key (`rbb keygen`). Verifiers can pin the public key with `--pubkey`.
-- Each manifest includes the hash of the previous one (a **hash chain**), so a deleted incident shows up as a gap.
+- The manifest is signed with the robot's **Ed25519** key (`rbb keygen`). Pin the robot's public key with `--pubkey` whenever evidence matters.
+- Each manifest includes the hash of the previous one (a **hash chain**), so a deleted, duplicated or inserted incident shows up.
+- Bundles are committed crash-safely (temp folder, write-ahead journal, atomic rename), so a power cut never leaves a half bundle or a broken chain.
+
+In validation, 400 of 400 random recording corruptions, 300 of 300 manifest edits and 10 of 10 deletions were detected, and the chain survived power loss at all three commit steps.
 
 This lets your team, a customer, a safety auditor or an insurer trust that a bundle is exactly what the robot recorded. Details and threat model: [docs/design.md](docs/design.md).
 
@@ -157,21 +161,41 @@ This lets your team, a customer, a safety auditor or an insurer trust that a bun
 
 Robot Black Box doesn't replace rosbag2 or your observability stack. It's the small, always-on piece that decides **what to keep** and makes it **trustworthy and comparable**. Its output is standard MCAP, so the rest of your tooling keeps working.
 
+## Validated, not just tested
+
+Every release runs a [validation suite](docs/VALIDATION.md) against the real recorder. It covers physics simulation in MuJoCo with ground truth from the contact solver, fault injection and fuzzing. **27 of 27 acceptance checks pass:**
+
+| | Result |
+| --- | --- |
+| Simulated arm collisions (≥ 30 N, 152 runs) | **98.7% detected**, 0 false alarms in 135 contact-free runs |
+| Simulated falls off a platform (75 runs, plus 75 safe runs over bumps) | **100% detected**, 0 false alarms |
+| Auto-report blames the worn joint before a stall (60 runs) | **85%** top-1 |
+| Tampering: corrupted recordings / edited manifests / deleted incidents | **400/400, 300/300, 10/10** detected |
+| Power loss at each step of committing a bundle | chain intact **3/3** |
+| `log()` while a 260k-message incident is saved | p99.99 **0.49 ms**, worst 1.9 ms (was 260 ms before validation) |
+| Real memory vs `max_memory_mb`; 30-min soak | **1.14x** cap; **0 MB** growth |
+| Hostile input (3,000 random messages), 8 logging threads, incident storms | 0 exceptions, bounded memory |
+
+Validation also found and fixed real bugs, including control-loop stalls, a crash window that broke the chain, a verifier crash on hostile manifests and missed indicators. The full list is in [VALIDATION.md](docs/VALIDATION.md#what-this-validation-changed). Run it yourself: `pip install -e ".[validation]" && python validation/run_all.py`.
+
+<p align="center"><img src="docs/images/validation/latency.png" alt="log() latency before and after validation fixes" width="640"></p>
+
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Sensors, commands,<br/>policy outputs] -->|bb.log / ROS 2 / pipe| B[Per-channel ring buffers<br/>time + memory bounded]
+    A[Sensors, commands,<br/>policy outputs] -->|bb.log / ROS 2 / pipe| B[Per-channel ring buffers<br/>GC-free, time + memory bounded]
     A --> T{Trigger rules}
     T -->|fires| C[Capture: wait post_seconds,<br/>merge follow-on events]
-    B --> C
-    C -->|background thread| W[Write MCAP]
+    B -->|reference copy| C
+    C -->|bounded queue, writer thread| W[Trim window, write MCAP]
     W --> M[Manifest: schema, SHA-256,<br/>hash chain, Ed25519 signature]
-    M --> R[report.html + report.md]
-    M --> N[on_incident callback /<br/>/blackbox/incident topic]
+    M --> J[Crash-safe commit:<br/>journal + atomic rename]
+    J --> R[report.html + report.md<br/>in a low-priority process]
+    J --> N[on_incident callback /<br/>/blackbox/incident topic]
 ```
 
-Performance on one CPU core (Python 3.13, cloud VM): **~157,000 messages/s, ~6.4 µs per `log()`** with a 7-joint `JointState`-sized dict and a wrench, 25 s of history held. The memory cap is enforced per channel (`max_memory_mb`). Messages dropped by the cap are counted in the manifest, so nothing is lost silently.
+Throughput on one core of a cloud VM: about **140,000 JointState-sized messages/s** (6.5 µs each) and about 230,000 small ones. Messages dropped by the memory cap are counted in each manifest, so nothing is lost silently. Design details and the threat model are in [docs/design.md](docs/design.md).
 
 ## Configuration
 
@@ -179,7 +203,11 @@ One YAML file covers the robot identity, buffer sizes, output and retention, the
 
 ## FAQ
 
-**Will it slow my control loop?** `log()` does a JSON encode and an append under a lock, and all I/O runs on a background thread. For hard real-time loops, log from a non-RT thread or through `rbb pipe`. A C++ core is on the roadmap.
+**Will it slow my control loop?** Typically 6 µs per call. While an incident is saved, 99.99% of calls stay under 0.5 ms (measured on a 2-vCPU VM). For hard real-time loops, log from a non-RT thread or through `rbb pipe`. A C++ core is on the roadmap.
+
+**What if incidents fire constantly?** At most `max_pending` (default 4) wait for the writer. Extras are dropped and counted in `status()` and the next manifest, so memory stays bounded and the loop is never blocked.
+
+**Will it catch every collision?** Only what your signals can see. In simulation, wrist force and tracking error alone caught 88% of collisions. Adding a model-based joint-torque residual, as collaborative robots do, raised that to 98.7%. Log the signals your incidents need.
 
 **Images and point clouds?** By default the ROS 2 node replaces arrays longer than 256 elements with their length. Set `include_images: true` if you have the memory budget. Native CDR pass-through (no decoding) is on the roadmap.
 

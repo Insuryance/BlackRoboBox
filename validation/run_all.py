@@ -76,11 +76,17 @@ def main() -> int:
         print("baseline comparison ...", flush=True)
         res["baseline"] = {"label": "v0.1.0 (first commit)", **(baseline_perf(base_src, quick) or {})}
     res["runtime_s"] = round(time.time() - started)
-    (RESULTS / "results.json").write_text(json.dumps(res, indent=2, default=str))
     import report_md
 
-    report_md.write(res, ROOT / "docs" / "VALIDATION.md", IMG)
-    print(f"done in {res['runtime_s']} s -> docs/VALIDATION.md")
+    if quick:  # smoke runs never overwrite the published full report
+        (RESULTS / "quick").mkdir(parents=True, exist_ok=True)
+        (RESULTS / "quick" / "results.json").write_text(json.dumps(res, indent=2, default=str))
+        md, img, rel = RESULTS / "quick" / "VALIDATION.md", RESULTS / "quick" / "images", "images"
+    else:
+        (RESULTS / "results.json").write_text(json.dumps(res, indent=2, default=str))
+        md, img, rel = ROOT / "docs" / "VALIDATION.md", IMG, "images/validation"
+    report_md.write(res, md, img, rel)
+    print(f"done in {res['runtime_s']} s -> {md.relative_to(ROOT)}")
     failures = report_md.failures(res)
     for f in failures:
         print("FAIL:", f)

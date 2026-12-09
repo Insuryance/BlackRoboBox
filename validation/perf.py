@@ -13,6 +13,7 @@ import random
 import sys
 import tempfile
 import time
+from pathlib import Path
 from typing import Any, Dict, List
 
 import psutil
@@ -105,7 +106,19 @@ def machine_noise(calls: int = 600_000) -> Dict[str, Any]:
 
 
 def memory_accounting(cap_mb: int = 64, seconds: int = 120, channels: int = 10, rate: int = 1000) -> Dict[str, Any]:
-    """Does max_memory_mb hold in real process memory?"""
+    """Does max_memory_mb hold in real process memory? Runs in a fresh process so earlier tests can't hide growth."""
+    if os.environ.get("RBB_MEM_CHILD") != "1":
+        import subprocess
+
+        code = (f"import sys, json; sys.path.insert(0, {str(Path(__file__).parent)!r}); import perf; "
+                f"print(json.dumps(perf.memory_accounting({cap_mb}, {seconds}, {channels}, {rate})))")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                           env={**os.environ, "RBB_MEM_CHILD": "1"}, timeout=3600)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    return _memory_accounting(cap_mb, seconds, channels, rate)
+
+
+def _memory_accounting(cap_mb: int, seconds: int, channels: int, rate: int) -> Dict[str, Any]:
     from robot_blackbox import BlackBox
 
     gc.collect()

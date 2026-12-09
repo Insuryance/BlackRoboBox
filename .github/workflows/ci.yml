@@ -32,6 +32,24 @@ jobs:
           rbb verify demo-out
           rbb ls demo-out
 
+  validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,validation]"
+      - name: Quick validation (MuJoCo sims, tamper fuzz, crash recovery, perf)
+        env:
+          RBB_SKIP_PERF_GATES: "1"
+        run: python validation/run_all.py --quick
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-report
+          path: validation/results/quick/
+
   ros2:
     runs-on: ubuntu-latest
     container: ros:jazzy

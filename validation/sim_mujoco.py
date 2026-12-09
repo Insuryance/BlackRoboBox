@@ -221,7 +221,11 @@ def run_fall(seed: int, kind: str, work: Path, duration: float = 9.0) -> Episode
     out = work / f"fall_{kind}_{seed}"
     bb = BlackBox(robot={"id": f"sim-amr-{seed}", "model": "MuJoCo AMR"}, out_dir=out,
                   pre_seconds=8, post_seconds=2, background=False, auto_tick=False, reports=False)
+    # 100 ms of free fall = a drop of g*t^2/2 = 4.9 cm, the smallest drop worth calling a fall.
+    # The 50 ms variant runs alongside so the report can show the trade-off.
     bb.add_trigger(Threshold("free_fall", "/imu", field="linear_acceleration", reduce="norm", op="<", value=3.0,
+                             for_seconds=0.10, category="fall", severity="critical"))
+    bb.add_trigger(Threshold("free_fall_50ms", "/imu", field="linear_acceleration", reduce="norm", op="<", value=3.0,
                              for_seconds=0.05, category="fall", severity="critical"))
     n_steps = int((WARMUP + duration) / DT)
     logged = 0
@@ -425,7 +429,9 @@ def run_all(n_arm: int = 120, n_fall: int = 60, n_wear: int = 30, seed0: int = 1
     clear_res = [e.extra.get("max_residual", 0) for e in arm_eps if e.truth_t is None]
     arm["residual_calibration"] = {"limit_nm": RESIDUAL_LIMIT,
                                    "max_residual_in_contact_free_runs_nm": round(max(clear_res), 2) if clear_res else None}
-    fall = score_detection(fall_eps, {"fall"})
+    fall = score_detection(fall_eps, {"fall"}, names={"free_fall"})
+    fall["with_50ms_rule"] = {k: v for k, v in score_detection(fall_eps, {"fall"}, names={"free_fall_50ms"}).items()
+                              if k != "latencies_ms"}
     wear_ok = [e for e in wear_eps if e.incidents]
     wear = {
         "episodes": len(wear_eps), "stalls_detected": len(wear_ok),

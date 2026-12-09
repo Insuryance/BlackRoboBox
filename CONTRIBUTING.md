@@ -17,6 +17,19 @@ ruff check src tests examples
 rbb demo --open
 ```
 
+## Validation suite
+
+Changes to the recorder, triggers, bundle format or reports should keep the validation suite green:
+
+```bash
+pip install -e ".[dev,validation]"
+python validation/run_all.py --quick     # ~2 min smoke run (CI runs this)
+python validation/run_all.py             # full run, regenerates docs/VALIDATION.md (~15 min)
+```
+
+It runs MuJoCo collision, fall and wear simulations against physical ground truth, tamper fuzzing,
+crash injection, hostile-input fuzzing and latency/memory benchmarks, then checks the acceptance criteria.
+
 ## Rules of thumb
 
 - `BlackBox.log()` is on someone's control loop. No I/O, no allocation-heavy work, no new locks there.

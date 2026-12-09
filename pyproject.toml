@@ -30,6 +30,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.5", "jsonschema>=4"]
+validation = ["mujoco>=3", "numpy", "matplotlib", "psutil", "jsonschema>=4"]
 
 [project.scripts]
 rbb = "robot_blackbox.cli:main"
