@@ -27,8 +27,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Union
 
-from .buffer import BufferSet, Record
-from .bundle import PendingIncident, new_incident_id, write_bundle
+from .buffer import BufferSet
+from .bundle import PendingIncident, new_incident_id, wait_for_reports, write_bundle
 from .signing import load_private_key
 from .triggers import Trigger, TriggerEvent
 
@@ -84,7 +84,9 @@ class BlackBox:
         max_memory_mb: total buffer budget across channels.
         signing_key: path to an Ed25519 private key (``rbb keygen``) or a loaded key.
         background: write bundles on a background thread (default) or inline.
-        reports: also render ``report.html`` and ``report.md``.
+        reports: also render ``report.html`` and ``report.md``. ``True`` renders them in a
+            low-priority child process (never competes with your loop); ``"inline"`` renders
+            them on the writer thread; ``False`` skips them (``rbb report`` can make them later).
         on_incident: callback ``fn(folder: Path, manifest_path: Path)`` after each write.
         keep_last: delete the oldest bundles beyond this count (``None`` keeps all).
     """
@@ -98,7 +100,7 @@ class BlackBox:
         max_memory_mb: float = 256.0,
         signing_key: Any = None,
         background: bool = True,
-        reports: bool = True,
+        reports: Union[bool, str] = True,
         on_incident: Optional[Callable[[Path], None]] = None,
         keep_last: Optional[int] = None,
         compression: str = "zstd",
@@ -123,6 +125,8 @@ class BlackBox:
         self.on_incident = on_incident
         self.keep_last = keep_last
         self.incidents: List[Path] = []
+        self.write_errors = 0
+        self.clock_resets = 0
         if isinstance(signing_key, (str, Path)):
             signing_key = load_private_key(Path(signing_key))
         self.signing_key = signing_key
@@ -168,7 +172,7 @@ class BlackBox:
                 return None
             self._advance(t_ns)
             buf = self.buffers.get(channel)
-            buf.append(Record(t_ns, bytes(payload)))
+            buf.append((t_ns, bytes(payload)))
             fired = None
             for trig in self._by_channel.get(channel, ()):
                 ev = trig.on_message(t_ns, data)
@@ -201,6 +205,16 @@ class BlackBox:
     # ------------------------------------------------------------ internals
 
     def _advance(self, t_ns: int) -> None:
+        if self._last_t_ns is not None and t_ns < self._last_t_ns - self.buffers.max_seconds * 1e9:
+            # the clock jumped far backwards (simulator reset, bag replay restarted, RTC fix):
+            # old history would mix with new, so start a fresh buffer
+            log.warning("clock jumped back %.1f s; clearing the buffer", (self._last_t_ns - t_ns) / 1e9)
+            self.clock_resets += 1
+            self.buffers.channels.clear()
+            self._pending = None
+            self._last_t_ns = None
+            for trig in self.triggers:
+                trig._last_fired_ns = None
         if self._last_t_ns is None or t_ns >= self._last_t_ns:
             self._last_t_ns = t_ns
             self._last_wall_ns = time.monotonic_ns()
@@ -231,12 +245,16 @@ class BlackBox:
         self._pending = None
         start = p["trigger_ns"] - self.pre_ns
         end = p["deadline_ns"]
-        snap = self.buffers.snapshot(start, end)
-        snap = {k: v for k, v in snap.items() if v}
+        # Only a fast C-level copy of each buffer happens under the lock; trimming to the
+        # window, encoding and hashing all happen on the writer thread.
+        raw = self.buffers.raw()
         primary = p["events"][0]
+        events = [e.to_dict() for e in sorted(p["events"], key=lambda e: e.t_ns)]
+        # keep the primary event first, others in time order
+        events.sort(key=lambda e: (e["time_ns"] != primary.t_ns or e["name"] != primary.name, e["time_ns"]))
         inc = PendingIncident(
             incident_id=new_incident_id(primary.t_ns, primary.name),
-            events=[e.to_dict() for e in sorted(p["events"], key=lambda e: e.t_ns)],
+            events=events,
             window={
                 "start_ns": start,
                 "end_ns": end,
@@ -246,12 +264,10 @@ class BlackBox:
             },
             robot=dict(self.robot),
             context=p["context"],
-            snapshot=snap,
-            encodings={k: self.buffers.channels[k].encoding for k in snap},
-            dropped={k: self.buffers.channels[k].dropped_messages for k in snap},
+            snapshot=raw,
+            encodings={k: b.encoding for k, b in self.buffers.channels.items()},
+            dropped={k: b.dropped_messages for k, b in self.buffers.channels.items()},
         )
-        # keep the primary event first, others in time order
-        inc.events.sort(key=lambda e: (e["time_ns"] != primary.t_ns or e["name"] != primary.name, e["time_ns"]))
         if self._background:
             self._queue.put(inc)
         else:
@@ -261,6 +277,7 @@ class BlackBox:
         try:
             folder = write_bundle(inc, self.out_dir, self.signing_key, self.reports, self.compression)
         except Exception:  # never crash the robot because of the recorder
+            self.write_errors += 1
             log.exception("failed to write incident %s", inc.incident_id)
             return
         self.incidents.append(folder)
@@ -316,6 +333,8 @@ class BlackBox:
         if self._closed:
             return list(self.incidents)
         out = self.flush()
+        if self.reports:
+            wait_for_reports()
         with self._lock:
             self._closed = True
         self._stop.set()
@@ -343,4 +362,6 @@ class BlackBox:
                              for n, b in self.buffers.channels.items()},
                 "capturing": self._pending is not None,
                 "incidents": len(self.incidents),
+                "write_errors": self.write_errors,
+                "clock_resets": self.clock_resets,
             }

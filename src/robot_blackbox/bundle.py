@@ -27,7 +27,7 @@ from mcap.reader import make_reader
 from mcap.writer import CompressionType, Writer
 
 from . import __version__
-from .buffer import Record
+from .buffer import Record, iter_window
 from .signing import manifest_digest, sha256_file, sign_manifest
 
 SCHEMA_VERSION = "0.1"
@@ -49,14 +49,31 @@ def new_incident_id(t_ns: int, name: str) -> str:
     return f"{stamp}_{safe}_{secrets.token_hex(3)}"
 
 
+_CHAIN_CHECKED: set = set()
+
+
 def _read_chain(out_dir: Path) -> Dict[str, Any]:
     p = out_dir / CHAIN_FILE
+    chain = {"sequence": 0, "last_manifest_sha256": None}
     if p.exists():
         try:
-            return json.loads(p.read_text())
+            chain = json.loads(p.read_text())
         except (OSError, ValueError):
             pass
-    return {"sequence": 0, "last_manifest_sha256": None}
+    key = str(out_dir.resolve())
+    if key not in _CHAIN_CHECKED:
+        # Once per process: if we crashed after writing a bundle but before updating the
+        # chain file, continue from the newest bundle on disk so the chain stays unbroken.
+        _CHAIN_CHECKED.add(key)
+        for b in find_bundles(out_dir):
+            try:
+                m = load_manifest(b)
+            except (OSError, ValueError):
+                continue
+            seq = m.get("chain", {}).get("sequence", 0)
+            if seq > chain["sequence"]:
+                chain = {"sequence": seq, "last_manifest_sha256": manifest_digest(m)}
+    return chain
 
 
 def _write_chain(out_dir: Path, chain: Dict[str, Any]) -> None:
@@ -74,21 +91,40 @@ class PendingIncident:
     window: Dict[str, Any]
     robot: Dict[str, Any]
     context: Dict[str, Any]
-    snapshot: Dict[str, List[Record]]
+    snapshot: Dict[str, List[Tuple[Record, ...]]]  # raw buffer segments per channel
     encodings: Dict[str, str]
     dropped: Dict[str, int]
 
 
-def write_bundle(
+def write_bundle(inc: PendingIncident, out_dir: Path, signing_key: Any = None,
+                 make_reports: Any = True, compression: str = "zstd") -> Path:
+    """Write one incident bundle atomically. On any error the half-written temp folder is removed."""
+    out_dir = Path(out_dir)
+    tmp = out_dir / f".tmp-{inc.incident_id}"
+    try:
+        return _write_bundle(inc, out_dir, signing_key, make_reports, compression)
+    except BaseException:
+        import shutil
+
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def _write_bundle(
     inc: PendingIncident,
     out_dir: Path,
     signing_key: Any = None,
-    make_reports: bool = True,
+    make_reports: Any = True,
     compression: str = "zstd",
 ) -> Path:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    folder = out_dir / inc.incident_id
+    # the raw buffer segments are trimmed to the capture window while writing (off the control loop)
+    w0, w1 = inc.window["start_ns"], inc.window["end_ns"]
+    # Write into a hidden temp folder and rename at the end: a crash or power loss
+    # mid-write never leaves a half bundle that looks real.
+    final = out_dir / inc.incident_id
+    folder = out_dir / f".tmp-{inc.incident_id}"
     folder.mkdir(parents=True, exist_ok=False)
     rec_path = folder / RECORDING
 
@@ -98,27 +134,38 @@ def write_bundle(
     channels_meta = []
     with open(rec_path, "wb") as f:
         try:
-            writer = Writer(f, compression=comp)
+            writer = Writer(f, compression=comp, chunk_size=256 * 1024)
         except Exception:  # zstd/lz4 not installed -> uncompressed
             writer = Writer(f, compression=CompressionType.NONE)
         writer.start(profile="", library=f"robot-blackbox {__version__}")
         schema_id = writer.register_schema(name="json", encoding="jsonschema", data=_JSON_SCHEMA)
         for name in sorted(inc.snapshot):
-            recs = inc.snapshot[name]
             enc = inc.encodings.get(name, "json")
-            ch_id = writer.register_channel(topic=name, message_encoding=enc, schema_id=schema_id if enc == "json" else 0)
-            for seq, r in enumerate(recs):
-                writer.add_message(channel_id=ch_id, log_time=r.t_ns, publish_time=r.t_ns, data=r.payload, sequence=seq)
-            channels_meta.append(
-                {
-                    "name": name,
-                    "encoding": enc,
-                    "messages": len(recs),
-                    "first_ns": recs[0].t_ns if recs else None,
-                    "last_ns": recs[-1].t_ns if recs else None,
-                    "dropped_by_memory_limit": inc.dropped.get(name, 0),
-                }
-            )
+            ch_id = None
+            count, first, last = 0, None, None
+            for r in iter_window(inc.snapshot[name], w0, w1):
+                if ch_id is None:
+                    ch_id = writer.register_channel(topic=name, message_encoding=enc,
+                                                    schema_id=schema_id if enc == "json" else 0)
+                writer.add_message(channel_id=ch_id, log_time=r[0], publish_time=r[0], data=r[1], sequence=count)
+                if first is None:
+                    first = r[0]
+                last = r[0]
+                count += 1
+                if count % 64 == 0:
+                    time.sleep(0)  # hand the GIL back so the robot's control loop is not stalled
+            if count:
+                channels_meta.append(
+                    {
+                        "name": name,
+                        "encoding": enc,
+                        "messages": count,
+                        "first_ns": first,
+                        "last_ns": last,
+                        "dropped_by_memory_limit": inc.dropped.get(name, 0),
+                    }
+                )
+        inc.snapshot = {}  # release the buffer copy early
         primary = inc.events[0]
         writer.add_metadata(
             "incident",
@@ -171,16 +218,73 @@ def write_bundle(
     if signing_key is not None:
         sign_manifest(manifest, signing_key)
     (folder / MANIFEST).write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    _fsync_dir_files(folder)
+    os.replace(folder, final)
     _write_chain(out_dir, {"sequence": chain["sequence"] + 1, "last_manifest_sha256": manifest_digest(manifest)})
+    folder = final
 
-    if make_reports:
+    if make_reports == "inline" or make_reports is True and not _subprocess_ok():
         from .report import write_reports
 
         try:
             write_reports(folder)
         except Exception as e:  # a report failure must never lose the evidence
             (folder / "report_error.txt").write_text(repr(e))
+    elif make_reports:
+        _spawn_report(folder)
     return folder
+
+
+def _fsync_dir_files(folder: Path) -> None:
+    for p in folder.iterdir():
+        try:
+            fd = os.open(p, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+
+
+def _subprocess_ok() -> bool:
+    return os.environ.get("RBB_INLINE_REPORTS") is None
+
+
+_REPORT_PROCS: List[Any] = []
+
+
+def _spawn_report(folder: Path) -> None:
+    """Render reports in a low-priority child process so they never compete with the robot for the GIL."""
+    import subprocess
+    import sys
+
+    kw: Dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if os.name == "posix":
+        kw["preexec_fn"] = lambda: os.nice(10)
+    try:
+        _REPORT_PROCS.append(subprocess.Popen([sys.executable, "-m", "robot_blackbox.report", "--write", str(folder)], **kw))
+    except OSError:
+        from .report import write_reports
+
+        write_reports(folder)
+
+
+def wait_for_reports(timeout: float = 60.0) -> None:
+    """Block until report subprocesses started by this process have finished."""
+    deadline = time.time() + timeout
+    while _REPORT_PROCS:
+        p = _REPORT_PROCS.pop()
+        try:
+            p.wait(timeout=max(0.1, deadline - time.time()))
+        except Exception:
+            pass
+
+
+def find_partial(root: Path) -> List[Path]:
+    """Half-written bundles left by a crash (hidden ``.tmp-*`` folders)."""
+    root = Path(root)
+    return sorted(root.glob(".tmp-*")) if root.exists() else []
 
 
 def _title(primary: Dict[str, Any], robot: Dict[str, Any]) -> str:
@@ -220,4 +324,5 @@ def find_bundles(root: Path) -> List[Path]:
         return [root]
     if not root.exists():
         return []
-    return sorted((p for p in root.iterdir() if (p / MANIFEST).exists()), key=lambda p: p.name)
+    return sorted((p for p in root.iterdir() if not p.name.startswith(".") and (p / MANIFEST).exists()),
+                  key=lambda p: p.name)

@@ -68,22 +68,98 @@ def _mean_std(xs: List[float]) -> Tuple[float, float]:
     return m, math.sqrt(var)
 
 
+def _detrended_std(ts: List[float], vs: List[float]) -> float:
+    """Spread around the best-fit line: a ramp has none, a growing oscillation has plenty."""
+    n = len(vs)
+    if n < 3:
+        return 0.0
+    mt, mv = sum(ts) / n, sum(vs) / n
+    stt = sum((t - mt) ** 2 for t in ts)
+    slope = sum((t - mt) * (v - mv) for t, v in zip(ts, vs)) / stt if stt > 0 else 0.0
+    res = [v - (mv + slope * (t - mt)) for t, v in zip(ts, vs)]
+    return math.sqrt(sum(r * r for r in res) / max(1, n - 2))
+
+
+def _baseline_windows(ts: List[float], vs: List[float]) -> Tuple[float, List[float], List[float]]:
+    """Look at the baseline in RECENT_S-long windows, like the recent window.
+
+    Returns ``(drift, plain_stds, detrended_stds)``: the RMS change between
+    non-overlapping window means (how much a 2 s average wanders on its own),
+    and the spread inside every 2 s window, around its mean and around its trend.
+    """
+    pts = [(t, v) for t, v in zip(ts, vs) if t < -RECENT_S]
+    if len(pts) < 20:
+        return 0.0, [], []
+    t_start, t_end = pts[0][0], pts[-1][0]
+    step = RECENT_S / 4
+    means, plain, detr = [], [], []
+    k = 0
+    while t_start + k * step + RECENT_S <= t_end + 1e-9:
+        lo, hi = t_start + k * step, t_start + k * step + RECENT_S
+        wt = [t for t, _ in pts if lo <= t < hi]
+        w = [v for t, v in pts if lo <= t < hi]
+        if len(w) >= 3:
+            m, sd = _mean_std(w)
+            means.append(m)
+            plain.append(sd)
+            detr.append(_detrended_std(wt, w))
+        k += 1
+    lag = 4  # windows that do not overlap
+    diffs = [means[i + lag] - means[i] for i in range(len(means) - lag)]
+    drift = math.sqrt(sum(d * d for d in diffs) / len(diffs)) if diffs else 0.0
+    return drift, plain, detr
+
+
+def _outside(x: float, normal: List[float]) -> float:
+    """How far ``x`` sits outside the range of normal values, as a ratio (1.0 = inside)."""
+    hi, lo = max(normal), min(normal)
+    if x > hi:
+        return (x + 1e-12) / (hi + 1e-12)
+    if x < lo:
+        return (lo + 1e-12) / (x + 1e-12)
+    return 1.0
+
+
 def leading_indicators(series: Series, top: int = 6) -> List[Dict[str, Any]]:
-    """Fields whose last ~2 s before the trigger differ most from their earlier baseline."""
+    """Fields whose last ~2 s before the trigger differ most from their earlier baseline.
+
+    Two kinds of change are scored and the larger one wins:
+
+    * ``level``: the mean moved (a z-score against the baseline spread).
+    * ``spread``: the signal swings wider (or goes quiet) around its baseline mean.
+      This catches oscillating signals such as joint effort on a moving arm,
+      where friction or a load raises the amplitude rather than the average.
+    """
     out = []
     for ch, fields in series.items():
         for name, (ts, vs) in fields.items():
             base = [v for t, v in zip(ts, vs) if t < -RECENT_S]
+            recent_t = [t for t in ts if -RECENT_S <= t <= 0]
             recent = [v for t, v in zip(ts, vs) if -RECENT_S <= t <= 0]
             if len(base) < 10 or len(recent) < 3:
                 continue
             mb, sb = _mean_std(base)
             mr, _ = _mean_std(recent)
+            sr = _detrended_std(recent_t, recent)
             delta = mr - mb
-            if abs(delta) < 1e-12:
-                continue
             scale = sb + 1e-3 * abs(mb) + 1e-9
-            score = min(abs(delta) / scale, 999.0)
+            drift, plain, detr = _baseline_windows(ts, vs)
+            # signals that wander on their own (temperatures, battery, slow drifts) are judged
+            # against how much their 2 s average normally moves, not just their sample noise
+            z_level = abs(delta) / max(scale, 1.5 * drift)
+            # spread: the last 2 s must swing wider (or quieter) than EVERY normal 2 s window,
+            # both around its mean and around its trend, so ramps and oscillation phase don't count
+            z_spread, ratio = 0.0, 1.0
+            if plain and len(recent) >= 8 and max(plain) > 1e-12:
+                _, sr_plain = _mean_std(recent)
+                r_plain = _outside(sr_plain, plain)
+                r_detr = _outside(sr, detr) if max(detr) > 1e-12 else 1.0
+                r = min(r_plain, r_detr)
+                if r > 1.0:
+                    z_spread = 3.0 * (r - 1.0)
+                    ratio = r if sr >= (sum(detr) / len(detr)) else 1.0 / r
+            kind = "spread" if z_spread > z_level else "level"
+            score = min(max(z_level, z_spread), 999.0)
             if score < 3:
                 continue
             onset = None
@@ -93,10 +169,19 @@ def leading_indicators(series: Series, top: int = 6) -> List[Dict[str, Any]]:
                     break
             out.append({
                 "channel": ch, "field": name, "baseline": mb, "recent": mr,
-                "change": delta, "score": score, "onset_s": onset,
+                "change": delta, "kind": kind, "spread_ratio": ratio,
+                "score": score, "onset_s": onset,
             })
     out.sort(key=lambda d: d["score"], reverse=True)
     return out[:top]
+
+
+def describe_change(d: Dict[str, Any]) -> str:
+    if d.get("kind") == "spread":
+        r = d["spread_ratio"]
+        return f"swung {r:.1f}x wider than baseline" if r >= 1 else f"went {1 / r:.1f}x quieter than baseline"
+    verb = "rose" if d["change"] > 0 else "fell"
+    return f"{verb} from {_fmt(d['baseline'])} to {_fmt(d['recent'])}"
 
 
 def integrity(folder: Path, manifest: Dict[str, Any]) -> Dict[str, Any]:
@@ -140,10 +225,8 @@ def narrative(m: Dict[str, Any], indicators: List[Dict[str, Any]]) -> List[str]:
     if indicators:
         parts = []
         for d in indicators[:3]:
-            verb = "rose" if d["change"] > 0 else "fell"
             when = f", starting {abs(d['onset_s']):.2f} s before" if d["onset_s"] is not None else ""
-            parts.append(f"`{d['field']}` on {d['channel']} {verb} from {_fmt(d['baseline'])} to "
-                         f"{_fmt(d['recent'])}{when}")
+            parts.append(f"`{d['field']}` on {d['channel']} {describe_change(d)}{when}")
         lines.append(f"In the {RECENT_S:g} s before the trigger, the largest shifts from baseline were: "
                      + "; ".join(parts) + ".")
     else:
@@ -189,9 +272,9 @@ def render_markdown(m: Dict[str, Any], indicators: List[Dict[str, Any]], integ: 
         out += [
             "## Leading indicators",
             "",
-            "| Channel | Field | Baseline | Last 2 s | Onset (s) | Score |",
-            "| --- | --- | --- | --- | --- | --- |",
-            *[f"| {d['channel']} | {d['field']} | {_fmt(d['baseline'])} | {_fmt(d['recent'])} | "
+            "| Channel | Field | Change | Baseline | Last 2 s | Onset (s) | Score |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            *[f"| {d['channel']} | {d['field']} | {describe_change(d)} | {_fmt(d['baseline'])} | {_fmt(d['recent'])} | "
               f"{_onset(d)} | "
               f"{d['score']:.1f} |" for d in indicators],
             "",
@@ -396,7 +479,7 @@ def render_html(m: Dict[str, Any], series: Series, indicators: List[Dict[str, An
         for ev in m.get("events", [])
     )
     rows_ind = "".join(
-        f"<tr><td>{e(d['channel'])}</td><td><code>{e(d['field'])}</code></td><td>{_fmt(d['baseline'])}</td>"
+        f"<tr><td>{e(d['channel'])}</td><td><code>{e(d['field'])}</code></td><td>{e(describe_change(d))}</td><td>{_fmt(d['baseline'])}</td>"
         f"<td>{_fmt(d['recent'])}</td><td>{_onset(d, ' s')}</td><td>{d['score']:.1f}</td></tr>"
         for d in indicators
     )
@@ -418,7 +501,7 @@ def render_html(m: Dict[str, Any], series: Series, indicators: List[Dict[str, An
 <div class="kpis">{''.join(f'<div class="kpi"><b>{v}</b><span>{lbl}</span></div>' for v, lbl in kpis)}</div>
 <h2>What happened</h2><div class="card story">{''.join(f'<p>{md_inline(s)}</p>' for s in narrative(m, indicators))}</div>
 <h2>Timeline</h2><div class="card"><table><tr><th>t</th><th>Event</th><th>Severity</th><th>Category</th><th>Detail</th></tr>{rows_ev}</table></div>
-{f'<h2>Leading indicators</h2><div class="card"><table><tr><th>Channel</th><th>Field</th><th>Baseline</th><th>Last {RECENT_S:g} s</th><th>Onset</th><th>Score</th></tr>{rows_ind}</table></div>' if indicators else ''}
+{f'<h2>Leading indicators</h2><div class="card"><table><tr><th>Channel</th><th>Field</th><th>Change</th><th>Baseline</th><th>Last {RECENT_S:g} s</th><th>Onset</th><th>Score</th></tr>{rows_ind}</table></div>' if indicators else ''}
 <h2>Signals</h2><p class="sub">Red line = trigger. Shaded = post-trigger capture. Dashed = other events.</p><div class="grid2">{''.join(charts)}</div>
 <h2>Robot and context</h2><div class="grid2"><div class="card"><table>{rows_robot or '<tr><td>not set</td></tr>'}</table></div><div class="card"><table>{rows_ctx or '<tr><td>no context set</td></tr>'}</table></div></div>
 <h2>Channels</h2><div class="card"><table><tr><th>Channel</th><th>Messages</th><th>Encoding</th><th>Dropped (memory cap)</th></tr>{rows_ch}</table></div>
@@ -450,4 +533,10 @@ def summary_json(folder: Path) -> Dict[str, Any]:
 if __name__ == "__main__":  # pragma: no cover
     import sys
 
-    print(json.dumps(summary_json(Path(sys.argv[1])), indent=2, default=str))
+    if len(sys.argv) > 2 and sys.argv[1] == "--write":
+        try:
+            write_reports(Path(sys.argv[2]))
+        except Exception as exc:
+            (Path(sys.argv[2]) / "report_error.txt").write_text(repr(exc))
+    else:
+        print(json.dumps(summary_json(Path(sys.argv[1])), indent=2, default=str))

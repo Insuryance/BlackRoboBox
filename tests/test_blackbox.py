@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from robot_blackbox import BlackBox, Custom, Delta, Equals, Stale, Threshold, blackbox_from_config
-from robot_blackbox.buffer import ChannelBuffer, Record
+from robot_blackbox.buffer import ChannelBuffer
+from robot_blackbox.buffer import make_record as Record
 from robot_blackbox.bundle import find_bundles, iter_messages, load_manifest
 from robot_blackbox.cli import main as cli
 from robot_blackbox.signing import generate_keypair, verify_signature
@@ -36,10 +37,18 @@ def run_collision(bb, n=500, hz=100, spike_at=300):
 
 def test_ring_buffer_evicts_by_time():
     buf = ChannelBuffer("c", max_seconds=1.0, max_bytes=10**9)
-    for i in range(300):
-        buf.append(Record(int(i * 1e7), b"x"))  # 100 Hz for 3 s
-    assert buf.span_seconds() <= 1.0
-    assert 99 <= len(buf) <= 101
+    for i in range(1000):
+        buf.append(Record(int(i * 1e7), b"x"))  # 100 Hz for 10 s
+    # whole segments are evicted: at most a quarter window of extra history
+    assert 1.0 <= buf.span_seconds() <= 1.26
+    assert len(buf.snapshot(int(9e9), int(10e9))) == 100
+
+
+def test_slow_channel_ages_out():
+    buf = ChannelBuffer("c", max_seconds=10.0, max_bytes=10**9)
+    for i in range(600):
+        buf.append(Record(int(i * 1e9), b"x"))  # 1 Hz for 10 minutes
+    assert buf.span_seconds() <= 12.6
 
 
 def test_ring_buffer_evicts_by_memory():
@@ -54,7 +63,7 @@ def test_out_of_order_messages_are_sorted():
     buf = ChannelBuffer("c", max_seconds=100, max_bytes=10**9)
     for t in (1, 3, 2, 5, 4):
         buf.append(Record(t, b"x"))
-    assert [r.t_ns for r in buf] == [1, 2, 3, 4, 5]
+    assert [r[0] for r in buf] == [1, 2, 3, 4, 5]
 
 
 # ------------------------------------------------------------------ triggers
@@ -328,3 +337,36 @@ def test_published_schema_copy_in_sync():
     root = Path(__file__).parents[1]
     assert (root / "schema/incident-0.1.schema.json").read_text() == \
         (root / "src/robot_blackbox/schema/incident-0.1.schema.json").read_text()
+
+
+def test_clock_jump_back_resets_buffer(tmp_path):
+    bb = make_bb(tmp_path)
+    for i in range(500):
+        bb.log("/x", {"v": i}, t=T0 + i / 100)
+    for i in range(300):  # simulator reset: time restarts near zero
+        bb.log("/x", {"v": i}, t=i / 100)
+    bb.trigger("after_reset", t=2.99)
+    bb.close()
+    assert bb.clock_resets == 1
+    msgs = list(iter_messages(bb.incidents[0]))
+    assert all(t < 10e9 for _, t, _ in msgs)  # no pre-reset history mixed in
+
+
+def test_write_failure_is_counted_and_cleaned(tmp_path, monkeypatch):
+    import robot_blackbox.bundle as bundle_mod
+
+    def boom(*a, **k):
+        raise OSError(28, "No space left on device")
+
+    bb = make_bb(tmp_path)
+    monkeypatch.setattr(bundle_mod, "sha256_file", boom)
+    for i in range(100):
+        bb.log("/x", {"v": i}, t=T0 + i / 10)
+    bb.trigger("t1", t=T0 + 9.9)
+    bb.tick(T0 + 20)
+    assert bb.write_errors == 1 and not bb.incidents
+    assert not list((tmp_path / "inc").glob(".tmp-*"))  # no half bundle left behind
+    monkeypatch.undo()  # disk "freed": the next incident is written normally
+    bb.trigger("t2", t=T0 + 20)
+    bb.close()
+    assert len(bb.incidents) == 1
