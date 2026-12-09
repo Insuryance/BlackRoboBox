@@ -110,7 +110,11 @@
     "recorder": {
       "type": "object",
       "required": ["name", "version"],
-      "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "incidents_dropped_before": {"type": "integer", "minimum": 0, "description": "Incidents this recorder had to drop (writer overloaded) before this one."}
+      }
     },
     "signature": {
       "type": "object",

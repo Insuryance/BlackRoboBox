@@ -13,7 +13,6 @@ import random
 import sys
 import tempfile
 import time
-from pathlib import Path
 from typing import Any, Dict, List
 
 import psutil
@@ -150,6 +149,9 @@ def soak(sim_minutes: int = 30, channels: int = 8, rate: int = 500, incident_eve
             for c in range(channels):
                 bb.log(f"/ch{c}", {"v": 1.0 if (c == 0 and i % period == period // 2) else 0.0, **JOINT7}, t=t)
             if i % (60 * rate) == 0:
+                # data is simulated ~30x faster than real time; let the writer catch up the way
+                # a minute of real time would, so the test measures leaks rather than backlog
+                bb._queue.join()
                 rss.append(round(proc.memory_info().rss / 2**20, 1))
         bb.close()
         wall = time.perf_counter() - start

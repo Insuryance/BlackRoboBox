@@ -128,7 +128,7 @@ def tamper_fuzz(byte_flips: int = 400, field_edits: int = 300, seed: int = 7) ->
     with tempfile.TemporaryDirectory() as d:
         key, pub = generate_keypair(Path(d) / "k.pem")
         pristine = Path(d) / "pristine"
-        bundles = _make_incidents(pristine, 12, key=str(key))
+        _make_incidents(pristine, 12, key=str(key))
         work = Path(d) / "work"
 
         def fresh() -> List[Path]:
@@ -141,7 +141,7 @@ def tamper_fuzz(byte_flips: int = 400, field_edits: int = 300, seed: int = 7) ->
         # 1) random byte flips / truncation / appends on recordings
         detected = 0
         b = fresh()
-        for k in range(byte_flips):
+        for _k in range(byte_flips):
             target = rng.choice(b) / "recording.mcap"
             data = bytearray(target.read_bytes())
             orig = bytes(data)
@@ -161,7 +161,7 @@ def tamper_fuzz(byte_flips: int = 400, field_edits: int = 300, seed: int = 7) ->
 
         # 2) random edits to manifest fields (signed)
         detected = 0
-        for k in range(field_edits):
+        for _k in range(field_edits):
             folder = rng.choice(b)
             mp = folder / "incident.json"
             orig = mp.read_text()
@@ -177,7 +177,7 @@ def tamper_fuzz(byte_flips: int = 400, field_edits: int = 300, seed: int = 7) ->
         # 3) deleting one incident from the middle of the history
         detected = 0
         trials = 10
-        for k in range(trials):
+        for _k in range(trials):
             b = fresh()
             shutil.rmtree(b[rng.randrange(1, len(b) - 1)])
             detected += int(_quiet_cli(["verify", str(work), "--pubkey", str(pub)]) != 0)
@@ -350,6 +350,31 @@ def concurrency(threads: int = 8, per_thread: int = 30_000) -> Dict[str, Any]:
                 "incidents": len(bb.incidents), "write_errors": bb.write_errors, "verify_exit_code": verify}
 
 
+def incident_storm(seconds: int = 120, rate: int = 1000, channels: int = 10) -> Dict[str, Any]:
+    """A trigger firing as often as it can, simulated faster than real time: memory must stay bounded."""
+    import psutil
+
+    from robot_blackbox import BlackBox, Threshold
+
+    proc = psutil.Process()
+    msg = {"position": [0.1] * 7, "velocity": [0.2] * 7, "effort": [1.5] * 7}
+    with tempfile.TemporaryDirectory() as d:
+        bb = BlackBox(out_dir=d, auto_tick=False, pre_seconds=20, post_seconds=1, reports=False, max_pending=4)
+        bb.add_trigger(Threshold("storm", "/ch0", field="v", op=">", value=0.5, cooldown=0))
+        base = proc.memory_info().rss
+        peak = 0
+        for i in range(seconds * rate):
+            t = T0 + i / rate
+            for c in range(channels):
+                bb.log(f"/ch{c}", {"v": 1.0 if c == 0 else 0.0, **msg}, t=t)
+            if i % 2000 == 0:
+                peak = max(peak, proc.memory_info().rss - base)
+        st = bb.status()
+        bb.close()
+        return {"simulated_s": seconds, "incidents_written": len(bb.incidents), "incidents_dropped": st["incidents_dropped"],
+                "peak_rss_growth_mb": round(peak / 2**20, 1), "verify_exit_code": _quiet_cli(["verify", d])}
+
+
 # ------------------------------------------------------------------ files
 
 
@@ -370,10 +395,10 @@ def mcap_validity(folders: List[Path]) -> Dict[str, Any]:
                 counts: Dict[str, int] = {}
                 for _s, ch, _msg in reader.iter_messages():
                     counts[ch.topic] = counts.get(ch.topic, 0) + 1
+                meta = {mm.name for mm in reader.iter_metadata()}
             expected = {c["name"]: c["messages"] for c in m["channels"]}
             assert summary is not None and summary.statistics is not None, "missing summary/index"
             assert counts == expected, f"message counts differ: {counts} vs {expected}"
-            meta = {mm.name for mm in reader.iter_metadata()} if hasattr(reader, "iter_metadata") else {"incident"}
             assert "incident" in meta
             ok += 1
             total_msgs += sum(counts.values())
@@ -433,6 +458,8 @@ def run_all(sample_bundles: List[Path] = ()) -> Dict[str, Any]:
     res["input_fuzz"] = input_fuzz()
     print("  concurrency ...", flush=True)
     res["concurrency"] = concurrency()
+    print("  incident storm ...", flush=True)
+    res["incident_storm"] = incident_storm()
     if sample_bundles:
         print("  file validity ...", flush=True)
         res["mcap_validity"] = mcap_validity(list(sample_bundles))

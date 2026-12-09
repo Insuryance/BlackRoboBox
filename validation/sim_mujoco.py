@@ -33,6 +33,7 @@ from robot_blackbox.bundle import find_bundles, iter_messages, load_manifest
 from robot_blackbox.report import leading_indicators, load_series
 
 DT = 0.002          # 500 Hz physics and logging
+RESIDUAL_LIMIT = 5.0  # N·m; clear runs peak near 1.3 N·m (sensor noise only), see calibration in the report
 WARMUP = 1.5        # s of settling before logging starts
 T0 = 1_765_000_000.0
 
@@ -133,6 +134,10 @@ def run_arm(seed: int, kind: str, work: Path, duration: float = 10.0) -> Episode
     xml = ARM_XML.format(d1=2, ox=ox, oy=oy, om=mass, fr=fr)
     m = mujoco.MjModel.from_xml_string(xml)
     d = mujoco.MjData(m)
+    # collision observer: a contact-free twin of the arm predicts the joint torques the motion
+    # needs; the difference is the external torque (how cobots detect contact on any link)
+    twin_m = mujoco.MjModel.from_xml_string(ARM_XML.format(d1=2, ox=3, oy=3, om=mass, fr=fr))
+    twin = mujoco.MjData(twin_m)
     obs = _geom(m, "obs")
     arm = {_geom(m, n) for n in ("g1", "g2", "tool")}
 
@@ -145,6 +150,8 @@ def run_arm(seed: int, kind: str, work: Path, duration: float = 10.0) -> Episode
                              category="collision", severity="critical"))
     bb.add_trigger(Threshold("joint_collision", "/tracking", field="error", reduce="abs_max", op=">", value=0.07,
                              for_seconds=0.03, category="collision", severity="major"))
+    bb.add_trigger(Threshold("torque_residual", "/collision_observer", field="residual", reduce="abs_max", op=">",
+                             value=RESIDUAL_LIMIT, for_seconds=0.01, category="collision", severity="major"))
     n_steps = int((WARMUP + duration) / DT)
     logged = 0
     for i in range(n_steps):
@@ -154,7 +161,9 @@ def run_arm(seed: int, kind: str, work: Path, duration: float = 10.0) -> Episode
         q1d = 1.2 * ramp * math.sin(2 * math.pi * max(0.0, t - WARMUP) / period)
         q2d = 0.3
         d.ctrl[0], d.ctrl[1] = q1d, q2d
+        twin.ctrl[0], twin.ctrl[1] = q1d, q2d
         mujoco.mj_step(m, d)
+        mujoco.mj_step(twin_m, twin)
         # ground truth from the contact solver
         for k in range(d.ncon):
             c = d.contact[k]
@@ -177,11 +186,15 @@ def run_arm(seed: int, kind: str, work: Path, duration: float = 10.0) -> Episode
                                  "effort": d.actuator_force[:2].round(3).tolist()}, t=ts)
         bb.log("/wrist/wrench", {"force": f.round(3).tolist(), "torque": tq.round(4).tolist()}, t=ts)
         bb.log("/tracking", {"error": [round(q1d - q[0], 5), round(q2d - q[1], 5)]}, t=ts)
-        logged += 3
+        res = d.actuator_force[:2] - twin.actuator_force[:2] + nrng.normal(0, 0.3, 2)
+        bb.log("/collision_observer", {"residual": res.round(3).tolist()}, t=ts)
+        ep.extra["max_residual"] = max(ep.extra.get("max_residual", 0.0), float(abs(res).max()))
+        logged += 4
     bb.tick(T0 + WARMUP + duration + 5)
     bb.close()
     ep.incidents = _collect(out)
     ep.expected_messages = logged
+    ep.extra["log_span"] = (T0 + WARMUP, T0 + WARMUP + duration)
     return ep
 
 
@@ -236,6 +249,7 @@ def run_fall(seed: int, kind: str, work: Path, duration: float = 9.0) -> Episode
     bb.close()
     ep.incidents = _collect(out)
     ep.expected_messages = logged
+    ep.extra["log_span"] = (T0 + WARMUP, T0 + WARMUP + duration)
     return ep
 
 
@@ -308,39 +322,49 @@ def run_wear(seed: int, work: Path) -> Episode:
 # ---------------------------------------------------------------- scoring
 
 
+def _event_times(ep: Episode, names: Optional[set]) -> List[float]:
+    out = []
+    for inc in ep.incidents:
+        for ev in inc["manifest"]["events"]:
+            if names is None or ev["name"] in names:
+                out.append(ev["time_ns"] / 1e9)
+    return sorted(out)
+
+
 def score_detection(eps: List[Episode], positive_kinds: set, min_peak: float = 0.0,
-                    max_latency: float = 0.5) -> Dict[str, Any]:
+                    max_latency: float = 0.5, names: Optional[set] = None) -> Dict[str, Any]:
+    """Score with only the triggers in ``names`` (None = all). Events merged into one incident count."""
     tp = fn = fp = tn = 0
     lat: List[float] = []
     coverage_ok = 0
     weak = {"n": 0, "detected": 0}
     complete: List[float] = []
     for ep in eps:
-        trig_times = [i["manifest"]["trigger"]["time_ns"] / 1e9 for i in ep.incidents]
-        is_pos = ep.kind in positive_kinds and ep.truth_t is not None and ep.truth_peak >= min_peak
+        times = _event_times(ep, names)
         if ep.kind in positive_kinds and ep.truth_t is not None and ep.truth_peak < min_peak:
             weak["n"] += 1
-            weak["detected"] += int(any(0 <= tt - ep.truth_t <= max_latency for tt in trig_times))
+            weak["detected"] += int(any(-0.05 <= tt - ep.truth_t <= max_latency for tt in times))
             continue
-        if is_pos:
-            hits = [tt - ep.truth_t for tt in trig_times if -0.05 <= tt - ep.truth_t <= max_latency]
+        if ep.kind in positive_kinds and ep.truth_t is not None:
+            hits = [tt - ep.truth_t for tt in times if -0.05 <= tt - ep.truth_t <= max_latency]
             if hits:
                 tp += 1
                 lat.append(min(hits) * 1000)
-                inc = ep.incidents[0]
+                inc = next((i for i in ep.incidents if i["manifest"]["window"]["start_ns"] / 1e9 <= ep.truth_t
+                            <= i["manifest"]["window"]["end_ns"] / 1e9), ep.incidents[0])
                 w = inc["manifest"]["window"]
                 if w["start_ns"] / 1e9 <= ep.truth_t - 5.0:
                     coverage_ok += 1
-                # message completeness inside the window
                 exp = _expected_in_window(ep, w)
                 if exp:
                     complete.append(inc["messages"] / exp)
             else:
                 fn += 1
-            fp += sum(1 for tt in trig_times if not (-0.05 <= tt - ep.truth_t <= max_latency + 2.5))
+            # events long before first contact are false alarms; after it the obstacle is still in play
+            fp += sum(1 for tt in times if tt - ep.truth_t < -0.05)
         else:
-            fp += len(trig_times)
-            tn += int(not trig_times)
+            fp += len(times)
+            tn += int(not times)
     n_pos = tp + fn
     return {
         "episodes": len(eps), "positives": n_pos, "tp": tp, "fn": fn, "fp_incidents": fp, "clean_negatives": tn,
@@ -354,11 +378,14 @@ def score_detection(eps: List[Episode], positive_kinds: set, min_peak: float = 0
 
 
 def _expected_in_window(ep: Episode, w: Dict[str, Any]) -> int:
-    dur = (w["end_ns"] - w["start_ns"]) / 1e9
+    """Messages the simulation actually logged inside the capture window."""
+    lo, hi = ep.extra.get("log_span", (0, 0))
+    a, b = max(lo, w["start_ns"] / 1e9), min(hi, w["end_ns"] / 1e9)
+    dur = max(0.0, b - a)
     if ep.family == "arm":
-        return int(dur / DT) * 3
+        return int(round(dur / DT)) * 4
     if ep.family == "fall":
-        return int(dur / DT) + int(dur / (DT * 10))
+        return int(round(dur / DT)) + int(round(dur / (DT * 10)))
     return 0
 
 
@@ -391,6 +418,13 @@ def run_all(n_arm: int = 120, n_fall: int = 60, n_wear: int = 30, seed0: int = 1
     for i in range(n_wear):
         wear_eps.append(run_wear(seed0 + 9000 + i, work))
     arm = score_detection(arm_eps, {"hit"}, min_peak=30.0)
+    arm["without_torque_observer"] = {k: v for k, v in score_detection(
+        arm_eps, {"hit"}, min_peak=30.0, names={"ft_collision", "joint_collision"}).items() if k != "latencies_ms"}
+    arm["torque_observer_only"] = {k: v for k, v in score_detection(
+        arm_eps, {"hit"}, min_peak=30.0, names={"torque_residual"}).items() if k != "latencies_ms"}
+    clear_res = [e.extra.get("max_residual", 0) for e in arm_eps if e.truth_t is None]
+    arm["residual_calibration"] = {"limit_nm": RESIDUAL_LIMIT,
+                                   "max_residual_in_contact_free_runs_nm": round(max(clear_res), 2) if clear_res else None}
     fall = score_detection(fall_eps, {"fall"})
     wear_ok = [e for e in wear_eps if e.incidents]
     wear = {
@@ -411,7 +445,12 @@ def run_all(n_arm: int = 120, n_fall: int = 60, n_wear: int = 30, seed0: int = 1
     arm["first_contact_by_link"] = by_geom
     arm["hit_episodes_without_contact"] = sum(1 for e in arm_eps if e.kind == "hit" and e.truth_t is None)
     arm["by_trigger"] = _by_trigger(arm_eps)
-    arm["peak_force_and_detected"] = [(round(e.truth_peak, 1), bool(e.incidents)) for e in hits]
+    def _lat(e: Episode) -> Optional[float]:
+        ds = [tt - e.truth_t for tt in _event_times(e, None)]
+        ds = [d for d in ds if -0.05 <= d <= 0.5]
+        return round(min(ds) * 1000, 1) if ds else None
+
+    arm["peak_force_and_latency"] = [(round(e.truth_peak, 1), _lat(e)) for e in hits]
     out = {"arm": arm, "fall": fall, "wear": wear}
     if tmp:
         tmp.cleanup()
@@ -435,5 +474,5 @@ if __name__ == "__main__":
     res = run_all(n_arm=n, n_fall=max(4, n // 2), n_wear=max(3, n // 4))
     for k in ("arm", "fall"):
         res[k].pop("latencies_ms", None)
-        res[k].pop("peak_force_and_detected", None)
+        res[k].pop("peak_force_and_latency", None)
     print(json.dumps(res, indent=2, default=str))

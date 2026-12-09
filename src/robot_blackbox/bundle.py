@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from mcap.reader import make_reader
 from mcap.writer import CompressionType, Writer
@@ -112,6 +112,7 @@ class PendingIncident:
     snapshot: Dict[str, List[Tuple[Record, ...]]]  # raw buffer segments per channel
     encodings: Dict[str, str]
     dropped: Dict[str, int]
+    recorder_stats: Optional[Dict[str, Any]] = None
 
 
 def write_bundle(inc: PendingIncident, out_dir: Path, signing_key: Any = None,
@@ -231,7 +232,7 @@ def _write_bundle(
             "sequence": chain["sequence"] + 1,
             "previous_manifest_sha256": chain["last_manifest_sha256"],
         },
-        "recorder": {"name": "robot-blackbox", "version": __version__},
+        "recorder": {"name": "robot-blackbox", "version": __version__, **(inc.recorder_stats or {})},
     }
     if signing_key is not None:
         sign_manifest(manifest, signing_key)

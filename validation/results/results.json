@@ -1,0 +1,542 @@
+{
+  "generated_at": "2026-12-09T22:31:00+00:00",
+  "version": "0.1.0",
+  "quick": true,
+  "host": {
+    "python": "3.13.18",
+    "cpus": 2,
+    "platform": "Linux-6.18.44-fc-v1422-x86_64-with-glibc2.39",
+    "mujoco": "4.1.0"
+  },
+  "simulation": {
+    "arm": {
+      "episodes": 40,
+      "positives": 23,
+      "tp": 18,
+      "fn": 5,
+      "fp_incidents": 0,
+      "clean_negatives": 15,
+      "recall": 0.782608695652174,
+      "negatives": 15,
+      "latency_ms": {
+        "p50": 0.0,
+        "p90": 32.00023174285896,
+        "max": 128.00002098083496,
+        "mean": 12.888921631707085
+      },
+      "latencies_ms": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        128.00002098083496,
+        0.0,
+        0.0002384185791015625,
+        0.0,
+        0.0,
+        2.0003318786621094,
+        0.0,
+        101.99999809265137
+      ],
+      "pre_window_covers_5s_before": 1.0,
+      "message_completeness_min": 1.0001102657404344,
+      "weak_contacts": {
+        "n": 2,
+        "detected": 0
+      },
+      "first_contact_by_link": {
+        "g2": 20,
+        "tool": 5
+      },
+      "hit_episodes_without_contact": 0,
+      "by_trigger": {
+        "ft_collision": 17,
+        "joint_collision": 14
+      },
+      "peak_force_and_latency": [
+        [
+          117.9,
+          0.0
+        ],
+        [
+          143.7,
+          0.0
+        ],
+        [
+          32.8,
+          0.0
+        ],
+        [
+          171.7,
+          0.0
+        ],
+        [
+          26.5,
+          null
+        ],
+        [
+          69.3,
+          0.0
+        ],
+        [
+          125.0,
+          0.0
+        ],
+        [
+          105.6,
+          0.0
+        ],
+        [
+          40.5,
+          0.0
+        ],
+        [
+          142.6,
+          0.0
+        ],
+        [
+          103.1,
+          0.0
+        ],
+        [
+          71.3,
+          128.0
+        ],
+        [
+          114.6,
+          0.0
+        ],
+        [
+          98.9,
+          0.0
+        ],
+        [
+          33.2,
+          null
+        ],
+        [
+          158.2,
+          0.0
+        ],
+        [
+          57.7,
+          0.0
+        ],
+        [
+          71.7,
+          null
+        ],
+        [
+          36.2,
+          2.0
+        ],
+        [
+          129.8,
+          0.0
+        ],
+        [
+          19.6,
+          null
+        ],
+        [
+          45.2,
+          102.0
+        ],
+        [
+          81.0,
+          null
+        ],
+        [
+          33.6,
+          null
+        ],
+        [
+          52.4,
+          null
+        ]
+      ]
+    },
+    "fall": {
+      "episodes": 20,
+      "positives": 10,
+      "tp": 10,
+      "fn": 0,
+      "fp_incidents": 0,
+      "clean_negatives": 10,
+      "recall": 1.0,
+      "negatives": 10,
+      "latency_ms": {
+        "p50": 64.00001049041748,
+        "p90": 97.79996871948242,
+        "max": 114.00008201599121,
+        "mean": 71.80001735687256
+      },
+      "latencies_ms": [
+        95.99995613098145,
+        52.00004577636719,
+        65.99998474121094,
+        114.00008201599121,
+        48.00009727478027,
+        77.99983024597168,
+        59.999942779541016,
+        62.00003623962402,
+        58.00008773803711,
+        84.0001106262207
+      ],
+      "pre_window_covers_5s_before": 1.0,
+      "message_completeness_min": 1.0003357958361316,
+      "weak_contacts": {
+        "n": 0,
+        "detected": 0
+      }
+    },
+    "wear": {
+      "episodes": 10,
+      "stalls_detected": 10,
+      "top1_correct_joint": 1.0,
+      "top_non_trigger_signal_correct_joint": 1.0,
+      "wrong_joint_ranked_first": 0.0,
+      "top3_has_joint": 1.0,
+      "top3_contains_distractor": 0.0,
+      "warning_s": {
+        "p50": 2.1350001096725464,
+        "p90": 2.567000079154968,
+        "max": 2.6480000019073486,
+        "mean": 2.085400032997131
+      },
+      "examples": [
+        {
+          "params": {
+            "joint": 1,
+            "onset_s": 4.93,
+            "ramp_s": 5.07,
+            "max_damping": 102.4
+          },
+          "indicators": [
+            [
+              "/tracking",
+              "error[1]",
+              18.8,
+              -2.14
+            ],
+            [
+              "/joint_states",
+              "effort[1]",
+              18.4,
+              -2.129999872
+            ]
+          ]
+        },
+        {
+          "params": {
+            "joint": 1,
+            "onset_s": 3.13,
+            "ramp_s": 5.61,
+            "max_damping": 85.3
+          },
+          "indicators": [
+            [
+              "/joint_states",
+              "effort[1]",
+              13.1,
+              -5.0
+            ],
+            [
+              "/tracking",
+              "error[1]",
+              13.0,
+              -5.0
+            ]
+          ]
+        },
+        {
+          "params": {
+            "joint": 1,
+            "onset_s": 3.45,
+            "ramp_s": 4.79,
+            "max_damping": 102.1
+          },
+          "indicators": [
+            [
+              "/joint_states",
+              "effort[1]",
+              11.9,
+              -4.750000128
+            ],
+            [
+              "/tracking",
+              "error[1]",
+              11.8,
+              -4.74
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "robustness": {
+    "crash_recovery": {
+      "mid_write": {
+        "child_exit_code": 9,
+        "bundles_visible_after_crash": 2,
+        "hidden_partial_folders": 1,
+        "chain_valid_after_restart": true,
+        "bundles_after_restart": 3
+      },
+      "before_rename": {
+        "child_exit_code": 9,
+        "bundles_visible_after_crash": 2,
+        "hidden_partial_folders": 1,
+        "chain_valid_after_restart": true,
+        "bundles_after_restart": 4
+      },
+      "before_chain": {
+        "child_exit_code": 9,
+        "bundles_visible_after_crash": 3,
+        "hidden_partial_folders": 0,
+        "chain_valid_after_restart": true,
+        "bundles_after_restart": 4
+      }
+    },
+    "disk_failure": {
+      "log_raised": false,
+      "write_errors_while_full": 2,
+      "incidents_after_space_freed": 1,
+      "temp_folders_left": 0
+    },
+    "tamper": {
+      "baseline_verifies": true,
+      "recording_corruption": {
+        "attempts": 400,
+        "detected": 400
+      },
+      "manifest_edits": {
+        "attempts": 300,
+        "detected": 300
+      },
+      "deleted_incident": {
+        "attempts": 10,
+        "detected": 10
+      },
+      "forged_with_other_key": {
+        "caught_with_self_reported_key": false,
+        "caught_with_pinned_key": true
+      },
+      "foreign_bundle_inserted_caught": true
+    },
+    "input_fuzz": {
+      "messages": 3000,
+      "exceptions_from_log": 0,
+      "first_errors": [],
+      "incidents": 20,
+      "incidents_with_report": 20,
+      "verify_exit_code": 0
+    },
+    "concurrency": {
+      "threads": 8,
+      "messages_per_thread": 30000,
+      "exceptions": 0,
+      "all_messages_counted": true,
+      "incidents": 7,
+      "write_errors": 0,
+      "verify_exit_code": 0
+    },
+    "mcap_validity": {
+      "files": 53,
+      "valid": 0,
+      "messages_checked": 0,
+      "problems": [
+        "20251206T054642Z_ft_collision_d5b8ea: ValueError('seek of closed file')",
+        "20251206T054642Z_ft_collision_a71186: ValueError('seek of closed file')",
+        "20251206T054644Z_ft_collision_1fe336: ValueError('seek of closed file')",
+        "20251206T054642Z_ft_collision_e4fc9e: ValueError('seek of closed file')",
+        "20251206T054642Z_ft_collision_fd8f25: ValueError('seek of closed file')"
+      ]
+    },
+    "schema_validity": {
+      "manifests": 53,
+      "valid": 53,
+      "problems": []
+    },
+    "python_versions": {
+      "3.9": {
+        "exit_code": 0,
+        "summary": "31 passed in 3.57s"
+      },
+      "3.10": {
+        "exit_code": 0,
+        "summary": "31 passed in 3.67s"
+      },
+      "3.11": {
+        "exit_code": 0,
+        "summary": "31 passed in 3.40s"
+      },
+      "3.12": {
+        "exit_code": 0,
+        "summary": "31 passed in 3.73s"
+      },
+      "3.13": {
+        "exit_code": 0,
+        "summary": "31 passed in 3.48s"
+      }
+    }
+  },
+  "performance": {
+    "throughput": [
+      {
+        "message": "small (wrench, ~60 B)",
+        "channels": 1,
+        "rate_hz_per_channel": 1000,
+        "msgs_per_s": 224050,
+        "p50_us": 3.8,
+        "p99_us": 9.1
+      },
+      {
+        "message": "small (wrench, ~60 B)",
+        "channels": 10,
+        "rate_hz_per_channel": 1000,
+        "msgs_per_s": 240944,
+        "p50_us": 3.8,
+        "p99_us": 7.0
+      },
+      {
+        "message": "small (wrench, ~60 B)",
+        "channels": 50,
+        "rate_hz_per_channel": 200,
+        "msgs_per_s": 224353,
+        "p50_us": 3.8,
+        "p99_us": 6.8
+      },
+      {
+        "message": "medium (7-DoF JointState, ~200 B)",
+        "channels": 1,
+        "rate_hz_per_channel": 1000,
+        "msgs_per_s": 140752,
+        "p50_us": 6.4,
+        "p99_us": 13.1
+      },
+      {
+        "message": "medium (7-DoF JointState, ~200 B)",
+        "channels": 10,
+        "rate_hz_per_channel": 1000,
+        "msgs_per_s": 147693,
+        "p50_us": 6.3,
+        "p99_us": 12.5
+      },
+      {
+        "message": "medium (7-DoF JointState, ~200 B)",
+        "channels": 50,
+        "rate_hz_per_channel": 200,
+        "msgs_per_s": 145481,
+        "p50_us": 6.4,
+        "p99_us": 14.7
+      },
+      {
+        "message": "large (512-float array, ~3 KB)",
+        "channels": 1,
+        "rate_hz_per_channel": 1000,
+        "msgs_per_s": 11131,
+        "p50_us": 78.9,
+        "p99_us": 167.7
+      },
+      {
+        "message": "large (512-float array, ~3 KB)",
+        "channels": 10,
+        "rate_hz_per_channel": 1000,
+        "msgs_per_s": 11640,
+        "p50_us": 78.2,
+        "p99_us": 158.5
+      },
+      {
+        "message": "large (512-float array, ~3 KB)",
+        "channels": 50,
+        "rate_hz_per_channel": 200,
+        "msgs_per_s": 12454,
+        "p50_us": 76.1,
+        "p99_us": 124.3
+      }
+    ],
+    "latency_under_incidents": {
+      "p50_us": 6.631,
+      "p99_us": 23.558,
+      "p99_9_us": 101.925,
+      "p99_99_us": 425.192,
+      "max_ms": 1.615867,
+      "calls": 200000,
+      "stalls_over_2ms_per_min": 0.0,
+      "stalls_over_5ms_per_min": 0.0,
+      "incidents": 2,
+      "setup": "10 channels x 1000 Hz, 7-DoF JointState messages, 20 s + 5 s window, an incident every 10 s, 20 s run"
+    },
+    "machine_noise": {
+      "p50_us": 4.356,
+      "p99_us": 9.152,
+      "p99_9_us": 33.385,
+      "p99_99_us": 172.45,
+      "max_ms": 0.829492,
+      "calls": 200000,
+      "stalls_over_2ms_per_min_equiv": 0.0
+    },
+    "memory": {
+      "cap_mb": 64,
+      "accounted_mb": 63.7,
+      "rss_growth_mb": 45.4,
+      "rss_over_cap": 0.71,
+      "seconds_held": 20.8,
+      "dropped_by_cap": 192000,
+      "setup": "10 ch x 1000 Hz JointState for 40 s, 60 s requested"
+    },
+    "soak": {
+      "simulated_minutes": 5,
+      "messages": 1200000,
+      "wall_s": 10.6,
+      "incidents_expected": 5,
+      "incidents_written": 5,
+      "write_errors": 0,
+      "verify_exit_code": 0,
+      "rss_mb_per_minute": [
+        293.1,
+        333.2,
+        370.6,
+        408.3,
+        445.4
+      ],
+      "rss_growth_after_warmup_mb": 74.8
+    },
+    "host": {
+      "cpus": 2,
+      "python": "3.13.18"
+    }
+  },
+  "baseline": {
+    "label": "v0.1.0 (first commit)",
+    "latency": {
+      "p50_us": 6.389,
+      "p99_us": 22.089,
+      "p99_9_us": 73.26,
+      "p99_99_us": 3595.753,
+      "max_ms": 37.459253,
+      "calls": 200000,
+      "stalls_over_2ms_per_min": 81.0,
+      "stalls_over_5ms_per_min": 15.0,
+      "incidents": 2,
+      "setup": "10 channels x 1000 Hz, 7-DoF JointState messages, 20 s + 5 s window, an incident every 10 s, 20 s run"
+    },
+    "memory": {
+      "cap_mb": 64,
+      "accounted_mb": 64.0,
+      "rss_growth_mb": 96.0,
+      "rss_over_cap": 1.5,
+      "seconds_held": 33.39,
+      "dropped_by_cap": 66130,
+      "setup": "10 ch x 1000 Hz JointState for 40 s, 60 s requested"
+    }
+  },
+  "runtime_s": 103
+}

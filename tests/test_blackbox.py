@@ -392,3 +392,20 @@ def test_verify_catches_duplicated_bundle(tmp_path):
     folders = bb.close()
     shutil.copytree(folders[0], folders[0].parent / (folders[0].name + "_copy"))
     assert cli(["verify", str(tmp_path / "inc")]) == 2
+
+
+def test_incident_storm_is_bounded(tmp_path):
+    bb = make_bb(tmp_path, background=True, max_pending=1)
+    bb.add_trigger(Threshold("storm", "/x", field="v", op=">", value=0, cooldown=0))
+    import threading
+
+    gate = threading.Event()
+    real_write = bb._write
+    bb._write = lambda inc: (gate.wait(5), real_write(inc))  # stall the writer
+    for i in range(2000):
+        bb.log("/x", {"v": 1}, t=T0 + i / 100)
+    assert bb.status()["incidents_dropped"] > 0  # overflow dropped, not queued without bound
+    gate.set()
+    bb.close()
+    m = load_manifest(bb.incidents[-1]) if bb.incidents else None
+    assert m is None or "incidents_dropped_before" in m["recorder"]

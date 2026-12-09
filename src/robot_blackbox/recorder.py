@@ -89,6 +89,9 @@ class BlackBox:
             them on the writer thread; ``False`` skips them (``rbb report`` can make them later).
         on_incident: callback ``fn(folder: Path, manifest_path: Path)`` after each write.
         keep_last: delete the oldest bundles beyond this count (``None`` keeps all).
+        max_pending: incidents allowed to wait for the writer. Each holds a copy of the
+            buffer, so during an incident storm extra incidents are dropped (and counted
+            in ``status()`` and the next manifest) instead of exhausting memory.
     """
 
     def __init__(
@@ -105,6 +108,7 @@ class BlackBox:
         keep_last: Optional[int] = None,
         compression: str = "zstd",
         auto_tick: bool = True,
+        max_pending: int = 4,
     ):
         if pre_seconds < 0 or post_seconds < 0:
             raise ValueError("pre_seconds and post_seconds must be >= 0")
@@ -132,7 +136,8 @@ class BlackBox:
         self.signing_key = signing_key
 
         self._background = background
-        self._queue: queue.Queue[Optional[PendingIncident]] = queue.Queue()
+        self._queue: queue.Queue[Optional[PendingIncident]] = queue.Queue(maxsize=max(1, max_pending))
+        self.incidents_dropped = 0
         self._closed = False
         self._writer_thread: Optional[threading.Thread] = None
         self._ticker: Optional[threading.Thread] = None
@@ -268,8 +273,14 @@ class BlackBox:
             encodings={k: b.encoding for k, b in self.buffers.channels.items()},
             dropped={k: b.dropped_messages for k, b in self.buffers.channels.items()},
         )
+        inc.recorder_stats = {"incidents_dropped_before": self.incidents_dropped}
         if self._background:
-            self._queue.put(inc)
+            try:
+                self._queue.put_nowait(inc)
+            except queue.Full:
+                # never block the control loop and never grow memory without bound
+                self.incidents_dropped += 1
+                log.error("incident %s dropped: writer is %d incidents behind", inc.incident_id, self._queue.qsize())
         else:
             self._write(inc)
 
@@ -363,5 +374,7 @@ class BlackBox:
                 "capturing": self._pending is not None,
                 "incidents": len(self.incidents),
                 "write_errors": self.write_errors,
+                "incidents_dropped": self.incidents_dropped,
+                "pending_writes": self._queue.qsize(),
                 "clock_resets": self.clock_resets,
             }
