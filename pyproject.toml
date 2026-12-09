@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robot-blackbox"
+version = "0.1.0"
+description = "An open flight recorder for robots: always-on ring buffer, trigger rules, signed MCAP incident bundles and auto-drafted incident reports. ROS 2 and plain Python."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Robot Black Box contributors" }]
+keywords = ["robotics", "ros2", "black box", "flight recorder", "mcap", "incident", "observability", "safety", "fleet", "physical ai"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: System :: Logging",
+  "Topic :: System :: Monitoring",
+]
+dependencies = [
+  "mcap>=1.1",
+  "cryptography>=41",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.5", "jsonschema>=4"]
+
+[project.scripts]
+rbb = "robot_blackbox.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Insuryance/robot-black-box"
+Issues = "https://github.com/Insuryance/robot-black-box/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/robot_blackbox"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "UP006", "UP007", "UP035", "UP045", "B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

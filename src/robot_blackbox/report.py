@@ -1,0 +1,453 @@
+"""Auto-drafted incident reports (HTML with plots, and Markdown for tickets).
+
+No model calls, no network: the report is computed from the recording, so it
+works offline on the robot and is reproducible.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import math
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Tuple
+
+from .bundle import RECORDING, iter_messages, load_manifest
+from .signing import sha256_file, verify_signature
+
+MAX_LIST = 16
+MAX_FIELDS_PER_CHANNEL = 64
+LOOKBACK_S = 5.0
+RECENT_S = 2.0
+
+
+# ------------------------------------------------------------------ analysis
+
+
+def flatten(data: Any, prefix: str = "") -> Iterable[Tuple[str, float]]:
+    if isinstance(data, bool):
+        yield prefix or "value", float(data)
+    elif isinstance(data, (int, float)):
+        if not (isinstance(data, float) and (math.isnan(data) or math.isinf(data))):
+            yield prefix or "value", float(data)
+    elif isinstance(data, dict):
+        for k, v in data.items():
+            yield from flatten(v, f"{prefix}.{k}" if prefix else str(k))
+    elif isinstance(data, (list, tuple)) and len(data) <= MAX_LIST:
+        for i, v in enumerate(data):
+            yield from flatten(v, f"{prefix}[{i}]")
+
+
+Series = Dict[str, Dict[str, Tuple[List[float], List[float]]]]
+
+
+def load_series(folder: Path, trigger_ns: int) -> Tuple[Series, Dict[str, int]]:
+    series: Series = defaultdict(dict)
+    counts: Dict[str, int] = defaultdict(int)
+    for channel, t_ns, data in iter_messages(folder):
+        counts[channel] += 1
+        if data is None:
+            continue
+        rel = (t_ns - trigger_ns) / 1e9
+        fields = series[channel]
+        for name, v in flatten(data):
+            if name not in fields:
+                if len(fields) >= MAX_FIELDS_PER_CHANNEL:
+                    continue
+                fields[name] = ([], [])
+            ts, vs = fields[name]
+            ts.append(rel)
+            vs.append(v)
+    return series, counts
+
+
+def _mean_std(xs: List[float]) -> Tuple[float, float]:
+    m = sum(xs) / len(xs)
+    var = sum((x - m) ** 2 for x in xs) / max(1, len(xs) - 1)
+    return m, math.sqrt(var)
+
+
+def leading_indicators(series: Series, top: int = 6) -> List[Dict[str, Any]]:
+    """Fields whose last ~2 s before the trigger differ most from their earlier baseline."""
+    out = []
+    for ch, fields in series.items():
+        for name, (ts, vs) in fields.items():
+            base = [v for t, v in zip(ts, vs) if t < -RECENT_S]
+            recent = [v for t, v in zip(ts, vs) if -RECENT_S <= t <= 0]
+            if len(base) < 10 or len(recent) < 3:
+                continue
+            mb, sb = _mean_std(base)
+            mr, _ = _mean_std(recent)
+            delta = mr - mb
+            if abs(delta) < 1e-12:
+                continue
+            scale = sb + 1e-3 * abs(mb) + 1e-9
+            score = min(abs(delta) / scale, 999.0)
+            if score < 3:
+                continue
+            onset = None
+            for t, v in zip(ts, vs):
+                if -LOOKBACK_S <= t <= 0 and abs(v - mb) > 3 * scale:
+                    onset = t
+                    break
+            out.append({
+                "channel": ch, "field": name, "baseline": mb, "recent": mr,
+                "change": delta, "score": score, "onset_s": onset,
+            })
+    out.sort(key=lambda d: d["score"], reverse=True)
+    return out[:top]
+
+
+def integrity(folder: Path, manifest: Dict[str, Any]) -> Dict[str, Any]:
+    rec = manifest.get("files", {}).get("recording", {})
+    actual = sha256_file(folder / RECORDING)
+    hash_ok = actual == rec.get("sha256")
+    sig_ok, sig_msg = verify_signature(manifest)
+    return {"hash_ok": hash_ok, "sha256": actual, "signed": "signature" in manifest,
+            "signature_ok": sig_ok, "signature_msg": sig_msg}
+
+
+def _fmt(v: Any) -> str:
+    if isinstance(v, float):
+        if v == 0:
+            return "0"
+        if abs(v) >= 1e4 or abs(v) < 1e-3:
+            return f"{v:.3e}"
+        return f"{v:.4g}"
+    return str(v)
+
+
+def _onset(d: Dict[str, Any], unit: str = "") -> str:
+    return "" if d.get("onset_s") is None else f"{d['onset_s']:+.2f}{unit}"
+
+
+def narrative(m: Dict[str, Any], indicators: List[Dict[str, Any]]) -> List[str]:
+    trig = m["trigger"]
+    robot = m.get("robot", {})
+    who = robot.get("id", "the robot")
+    model = robot.get("model")
+    t0 = trig["time_ns"]
+    lines = [
+        f"At {trig['time'].replace('T', ' ').replace('Z', ' UTC')}, trigger `{trig['name']}` fired on "
+        f"{who}{f' ({model})' if model else ''}: {trig.get('message') or trig['category']}."
+    ]
+    others = [e for e in m.get("events", []) if not (e["name"] == trig["name"] and e["time_ns"] == t0)]
+    if others:
+        parts = [f"`{e['name']}` at {(e['time_ns'] - t0) / 1e9:+.2f} s" for e in others]
+        noun = "event followed" if len(others) == 1 else "events followed"
+        lines.append(f"{len(others)} more {noun} in the capture window: " + ", ".join(parts) + ".")
+    if indicators:
+        parts = []
+        for d in indicators[:3]:
+            verb = "rose" if d["change"] > 0 else "fell"
+            when = f", starting {abs(d['onset_s']):.2f} s before" if d["onset_s"] is not None else ""
+            parts.append(f"`{d['field']}` on {d['channel']} {verb} from {_fmt(d['baseline'])} to "
+                         f"{_fmt(d['recent'])}{when}")
+        lines.append(f"In the {RECENT_S:g} s before the trigger, the largest shifts from baseline were: "
+                     + "; ".join(parts) + ".")
+    else:
+        lines.append("No recorded signal shifted strongly before the trigger, which points to a sudden "
+                     "external cause or a signal that is not being recorded.")
+    ctx = m.get("context") or {}
+    if ctx:
+        lines.append("Operating context: " + ", ".join(f"{k} = {v}" for k, v in ctx.items()) + ".")
+    return lines
+
+
+# ------------------------------------------------------------------ markdown
+
+
+def render_markdown(m: Dict[str, Any], indicators: List[Dict[str, Any]], integ: Dict[str, Any],
+                    counts: Dict[str, int]) -> str:
+    t0 = m["trigger"]["time_ns"]
+    robot = m.get("robot", {})
+    out = [
+        f"# {m['title']}",
+        "",
+        f"**Severity:** {m['severity']} · **Category:** {m['category']} · **Incident:** `{m['incident_id']}`",
+        "",
+        "## What happened",
+        "",
+        *[f"{line}" for line in narrative(m, indicators)],
+        "",
+        "## Robot",
+        "",
+        "| Field | Value |",
+        "| --- | --- |",
+        *[f"| {k} | {v} |" for k, v in robot.items()],
+        "",
+        "## Timeline",
+        "",
+        "| t (s) | Event | Severity | Detail |",
+        "| --- | --- | --- | --- |",
+        *[f"| {(e['time_ns'] - t0) / 1e9:+.3f} | {e['name']} | {e['severity']} | {e.get('message', '')} |"
+          for e in m.get("events", [])],
+        "",
+    ]
+    if indicators:
+        out += [
+            "## Leading indicators",
+            "",
+            "| Channel | Field | Baseline | Last 2 s | Onset (s) | Score |",
+            "| --- | --- | --- | --- | --- | --- |",
+            *[f"| {d['channel']} | {d['field']} | {_fmt(d['baseline'])} | {_fmt(d['recent'])} | "
+              f"{_onset(d)} | "
+              f"{d['score']:.1f} |" for d in indicators],
+            "",
+        ]
+    out += [
+        "## Channels",
+        "",
+        "| Channel | Messages |",
+        "| --- | --- |",
+        *[f"| {c} | {n} |" for c, n in sorted(counts.items())],
+        "",
+        "## Integrity",
+        "",
+        f"- Recording SHA-256: `{integ['sha256']}` ({'matches manifest' if integ['hash_ok'] else 'DOES NOT MATCH'})",
+        f"- Signature: {integ['signature_msg']}",
+        f"- Chain sequence: {m.get('chain', {}).get('sequence')}",
+        "",
+        f"Open `{RECORDING}` in any MCAP viewer (Foxglove, PlotJuggler) to replay every channel.",
+        "",
+    ]
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ html
+
+
+def _downsample(ts: List[float], vs: List[float], n: int = 600) -> Tuple[List[float], List[float]]:
+    if len(ts) <= n:
+        return ts, vs
+    step = len(ts) / n
+    idx = [int(i * step) for i in range(n)] + [len(ts) - 1]
+    return [ts[i] for i in idx], [vs[i] for i in idx]
+
+
+def svg_chart(ts: List[float], vs: List[float], t_min: float, t_max: float, post_end: float,
+              events: List[Tuple[float, str]], accent: bool) -> str:
+    W, H, L, R, T, B = 560, 150, 52, 12, 12, 26
+    ts, vs = _downsample(ts, vs)
+    lo, hi = min(vs), max(vs)
+    if hi - lo < 1e-12:
+        lo, hi = lo - 1, hi + 1
+    pad = (hi - lo) * 0.08
+    lo, hi = lo - pad, hi + pad
+    span = max(t_max - t_min, 1e-9)
+
+    def X(t: float) -> float:
+        return L + (t - t_min) / span * (W - L - R)
+
+    def Y(v: float) -> float:
+        return T + (hi - v) / (hi - lo) * (H - T - B)
+
+    pts = " ".join(f"{X(t):.1f},{Y(v):.1f}" for t, v in zip(ts, vs))
+    parts = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img">']
+    parts.append(f'<rect x="{X(0):.1f}" y="{T}" width="{max(0.0, X(post_end) - X(0)):.1f}" '
+                 f'height="{H - T - B}" class="post"/>')
+    for frac in (0, 0.5, 1):
+        y = T + frac * (H - T - B)
+        val = hi - frac * (hi - lo)
+        parts.append(f'<line x1="{L}" x2="{W - R}" y1="{y:.1f}" y2="{y:.1f}" class="grid"/>')
+        parts.append(f'<text x="{L - 6}" y="{y + 4:.1f}" class="tick" text-anchor="end">{html.escape(_fmt(val))}</text>')
+    step = _nice_step(span)
+    t = math.ceil(t_min / step) * step
+    while t <= t_max + 1e-9:
+        parts.append(f'<text x="{X(t):.1f}" y="{H - 8}" class="tick" text-anchor="middle">{t:+g}s</text>')
+        t += step
+    for et, label in events:
+        if t_min <= et <= t_max:
+            parts.append(f'<line x1="{X(et):.1f}" x2="{X(et):.1f}" y1="{T}" y2="{H - B}" class="ev"><title>{html.escape(label)}</title></line>')
+    parts.append(f'<line x1="{X(0):.1f}" x2="{X(0):.1f}" y1="{T}" y2="{H - B}" class="trig"/>')
+    parts.append(f'<polyline points="{pts}" class="{"line accent" if accent else "line"}"/>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _nice_step(span: float) -> float:
+    raw = span / 6
+    mag = 10 ** math.floor(math.log10(raw)) if raw > 0 else 1
+    for m in (1, 2, 5, 10):
+        if raw <= m * mag:
+            return m * mag
+    return 10 * mag
+
+
+_COUNTER_NAMES = ("seq", "sequence", "stamp", "sec", "nanosec", "frame_id", "id")
+
+
+def _informative(name: str, vs: List[float]) -> bool:
+    if len(vs) < 2 or max(vs) - min(vs) < 1e-12:
+        return False  # flat line
+    leaf = name.rsplit(".", 1)[-1].split("[")[0].lower()
+    if leaf in _COUNTER_NAMES or leaf.endswith("_seq") or leaf.endswith("stamp"):
+        return False  # counters and timestamps say nothing about the incident
+    return True
+
+
+def _cv(vs: List[float]) -> float:
+    m, sd = _mean_std(vs)
+    return sd / (abs(m) + sd + 1e-9)
+
+
+def _pick_fields(series: Series, indicators: List[Dict[str, Any]], trig: Dict[str, Any],
+                 limit: int = 12) -> List[Tuple[str, str, bool]]:
+    chosen: List[Tuple[str, str, bool]] = []
+    seen = set()
+
+    def add(ch: str, f: str, accent: bool) -> None:
+        if (ch, f) not in seen and ch in series and f in series[ch]:
+            seen.add((ch, f))
+            chosen.append((ch, f, accent))
+
+    tch, tf = trig.get("channel"), trig.get("field")
+    if tch in series:
+        if tf and tf in series[tch]:
+            add(tch, tf, True)
+        else:
+            for f in series[tch]:
+                if tf and (f == tf or f.startswith(tf + "[") or f.startswith(tf + ".")):
+                    add(tch, f, True)
+    for d in indicators:
+        add(d["channel"], d["field"], True)
+    # fill with the most variable, informative fields of each remaining channel
+    for ch, fields in sorted(series.items()):
+        useful = [(f, v) for f, v in fields.items() if _informative(f, v[1])]
+        best = sorted(useful, key=lambda kv: -_cv(kv[1][1]))
+        for f, _ in best[:2]:
+            add(ch, f, False)
+    return chosen[:limit]
+
+
+_CSS = """
+:root{--bg:#f7f7f5;--card:#fff;--ink:#16181d;--muted:#5d6470;--line:#e4e4e0;--acc:#2563eb;--crit:#dc2626;--maj:#ea580c;--min:#ca8a04;--ok:#16a34a;--post:rgba(220,38,38,.06)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e8eaee;--muted:#9aa3b2;--line:#2a2f3a;--acc:#60a5fa;--post:rgba(248,113,113,.08)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:6px 0 4px}h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:30px 0 10px}
+.sub{color:var(--muted)}.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;text-transform:uppercase;letter-spacing:.05em}
+.critical{background:var(--crit)}.major{background:var(--maj)}.minor{background:var(--min)}.info{background:#64748b}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:18px}
+.kpi,.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:20px}.kpi span{color:var(--muted);font-size:12px}
+.story p{margin:6px 0}code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(127,127,127,.12);padding:1px 5px;border-radius:5px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:12px}
+.chart{width:100%;height:auto;display:block}.chart .grid{stroke:var(--line)}.chart .tick{fill:var(--muted);font-size:10.5px}
+.chart .line{fill:none;stroke:var(--muted);stroke-width:1.4}.chart .accent{stroke:var(--acc);stroke-width:1.8}
+.chart .trig{stroke:var(--crit);stroke-width:1.5}.chart .ev{stroke:var(--maj);stroke-dasharray:3 3}.chart .post{fill:var(--post)}
+.ctitle{font-size:12.5px;margin-bottom:4px}.ctitle small{color:var(--muted)}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--crit);font-weight:600}
+footer{margin-top:40px;color:var(--muted);font-size:12px}
+"""
+
+
+def _kpi_label(trig: Dict[str, Any]) -> str:
+    msg = str(trig.get("message") or "")
+    if " = " in msg and trig.get("threshold") is not None:
+        return f"{msg.split(' = ')[0]} {trig['threshold']}"
+    return f"{trig.get('field') or trig.get('name', 'trigger')} {trig.get('threshold', '')}".strip()
+
+
+def render_html(m: Dict[str, Any], series: Series, indicators: List[Dict[str, Any]],
+                integ: Dict[str, Any], counts: Dict[str, int]) -> str:
+    e = html.escape
+    trig = m["trigger"]
+    t0 = trig["time_ns"]
+    w = m["window"]
+    t_min, t_max = (w["start_ns"] - t0) / 1e9, (w["end_ns"] - t0) / 1e9
+    events = [((ev["time_ns"] - t0) / 1e9, ev["name"]) for ev in m.get("events", [])]
+    robot = m.get("robot", {})
+    total = sum(counts.values())
+
+    def md_inline(s: str) -> str:
+        out, parts = [], e(s).split("`")
+        for i, p in enumerate(parts):
+            out.append(f"<code>{p}</code>" if i % 2 else p)
+        return "".join(out)
+
+    integ_html = (
+        f'<span class="{"ok" if integ["hash_ok"] else "bad"}">{"✓ recording hash matches" if integ["hash_ok"] else "✗ recording was modified"}</span>'
+        f' · <span class="{"ok" if integ["signature_ok"] else ("bad" if integ["signed"] else "")}">'
+        f'{"✓ signed: " if integ["signature_ok"] else ("✗ " if integ["signed"] else "")}{e(integ["signature_msg"])}</span>'
+    )
+    kpis = [
+        (e(_fmt(trig.get("value", "—"))), e(_kpi_label(trig))),
+        (f"{w['pre_seconds']:g}s + {w['post_seconds']:g}s", "captured before + after"),
+        (str(len(counts)), "channels"),
+        (f"{total:,}", "messages"),
+        (str(len(m.get("events", []))), "events in window"),
+    ]
+    charts = []
+    for ch, f, accent in _pick_fields(series, indicators, trig):
+        ts, vs = series[ch][f]
+        if len(ts) < 2:
+            continue
+        charts.append(
+            f'<div class="card"><div class="ctitle"><b>{e(f)}</b> <small>{e(ch)} · {len(ts)} pts</small></div>'
+            f"{svg_chart(ts, vs, t_min, t_max, (w['end_ns'] - t0) / 1e9, events, accent)}</div>"
+        )
+    rows_ev = "".join(
+        f"<tr><td>{(ev['time_ns'] - t0) / 1e9:+.3f} s</td><td><b>{e(ev['name'])}</b></td>"
+        f"<td><span class='badge {e(ev['severity'])}'>{e(ev['severity'])}</span></td><td>{e(ev['category'])}</td>"
+        f"<td>{e(ev.get('message', ''))}</td></tr>"
+        for ev in m.get("events", [])
+    )
+    rows_ind = "".join(
+        f"<tr><td>{e(d['channel'])}</td><td><code>{e(d['field'])}</code></td><td>{_fmt(d['baseline'])}</td>"
+        f"<td>{_fmt(d['recent'])}</td><td>{_onset(d, ' s')}</td><td>{d['score']:.1f}</td></tr>"
+        for d in indicators
+    )
+    rows_ch = "".join(
+        f"<tr><td><code>{e(c['name'])}</code></td><td>{c['messages']:,}</td><td>{e(c['encoding'])}</td>"
+        f"<td>{c.get('dropped_by_memory_limit', 0)}</td></tr>"
+        for c in m.get("channels", [])
+    )
+    rows_robot = "".join(f"<tr><th>{e(str(k))}</th><td>{e(str(v))}</td></tr>" for k, v in robot.items())
+    ctx = m.get("context") or {}
+    rows_ctx = "".join(f"<tr><th>{e(str(k))}</th><td>{e(str(v))}</td></tr>" for k, v in ctx.items())
+
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(m['title'])}</title><style>{_CSS}</style></head>
+<body><main>
+<span class="badge {e(m['severity'])}">{e(m['severity'])}</span> <span class="sub">{e(m['category'].replace('_', ' '))} · {e(m['incident_id'])}</span>
+<h1>{e(m['title'])}</h1>
+<div class="sub">{' · '.join(e(str(x)) for x in (trig['time'].replace('T', ' ').replace('Z', ' UTC'), robot.get('model'), robot.get('site')) if x)}</div>
+<div class="kpis">{''.join(f'<div class="kpi"><b>{v}</b><span>{lbl}</span></div>' for v, lbl in kpis)}</div>
+<h2>What happened</h2><div class="card story">{''.join(f'<p>{md_inline(s)}</p>' for s in narrative(m, indicators))}</div>
+<h2>Timeline</h2><div class="card"><table><tr><th>t</th><th>Event</th><th>Severity</th><th>Category</th><th>Detail</th></tr>{rows_ev}</table></div>
+{f'<h2>Leading indicators</h2><div class="card"><table><tr><th>Channel</th><th>Field</th><th>Baseline</th><th>Last {RECENT_S:g} s</th><th>Onset</th><th>Score</th></tr>{rows_ind}</table></div>' if indicators else ''}
+<h2>Signals</h2><p class="sub">Red line = trigger. Shaded = post-trigger capture. Dashed = other events.</p><div class="grid2">{''.join(charts)}</div>
+<h2>Robot and context</h2><div class="grid2"><div class="card"><table>{rows_robot or '<tr><td>not set</td></tr>'}</table></div><div class="card"><table>{rows_ctx or '<tr><td>no context set</td></tr>'}</table></div></div>
+<h2>Channels</h2><div class="card"><table><tr><th>Channel</th><th>Messages</th><th>Encoding</th><th>Dropped (memory cap)</th></tr>{rows_ch}</table></div>
+<h2>Integrity</h2><div class="card">{integ_html}<br><span class="sub">SHA-256 <code>{integ['sha256']}</code> · chain #{m.get('chain', {}).get('sequence')}</span></div>
+<footer>Generated by robot-blackbox {e(m.get('recorder', {}).get('version', ''))}. Replay every channel by opening <code>{RECORDING}</code> in an MCAP viewer such as Foxglove or PlotJuggler. Verify with <code>rbb verify {e(m['incident_id'])}</code>.</footer>
+</main></body></html>"""
+
+
+def write_reports(folder: Path) -> Tuple[Path, Path]:
+    folder = Path(folder)
+    m = load_manifest(folder)
+    series, counts = load_series(folder, m["trigger"]["time_ns"])
+    ind = leading_indicators(series)
+    integ = integrity(folder, m)
+    md = folder / "report.md"
+    md.write_text(render_markdown(m, ind, integ, counts))
+    hp = folder / "report.html"
+    hp.write_text(render_html(m, series, ind, integ, counts))
+    return hp, md
+
+
+def summary_json(folder: Path) -> Dict[str, Any]:
+    m = load_manifest(folder)
+    series, counts = load_series(folder, m["trigger"]["time_ns"])
+    return {"manifest": m, "leading_indicators": leading_indicators(series),
+            "integrity": integrity(folder, m), "messages": dict(counts)}
+
+
+if __name__ == "__main__":  # pragma: no cover
+    import sys
+
+    print(json.dumps(summary_json(Path(sys.argv[1])), indent=2, default=str))

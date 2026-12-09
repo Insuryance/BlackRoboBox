@@ -1,0 +1,104 @@
+# Robot Black Box config — a mobile manipulator on ROS 2.
+# Use with:  rbb ros2 --config examples/blackbox.yaml
+#       or:  blackbox_from_config("examples/blackbox.yaml") in Python
+# ${VARS} are expanded from the environment.
+
+robot:
+  id: ${ROBOT_ID}               # e.g. amr-042; shows up in every incident
+  model: My Mobile Manipulator
+  manufacturer: Example Robotics
+  software_version: ${SOFTWARE_VERSION}
+  policy_version: pick-vla-v3.2 # which learned policy was driving
+  site: Warehouse B
+  fleet: pilot-eu
+
+buffer:
+  pre_seconds: 20      # history kept before a trigger
+  post_seconds: 5      # keep recording this long after it
+  max_memory_mb: 256   # hard cap across all channels
+
+output:
+  dir: /var/lib/robot-blackbox/incidents
+  keep_last: 500       # oldest bundles are deleted beyond this
+  reports: true        # write report.html + report.md
+  compression: zstd    # zstd | lz4 | none
+
+signing:
+  private_key: ~/.config/rbb/robot.pem   # create with: rbb keygen
+
+context:               # stored with every incident; update at runtime with set_context()
+  mode: autonomous
+
+triggers:
+  - name: collision
+    type: threshold
+    channel: /wrist/wrench
+    field: wrench.force       # path into the message (dicts, lists: a.b[2].c)
+    reduce: norm              # value | norm | max | min | abs_max | mean | sum
+    op: ">"
+    value: 80                 # newtons
+    category: collision
+    severity: critical
+
+  - name: e_stop
+    type: equals              # fires on the transition into the value
+    channel: /safety/state
+    field: estop
+    value: true
+    category: e_stop
+    severity: major
+
+  - name: fall
+    type: threshold
+    channel: /imu/data
+    field: linear_acceleration.z
+    op: "<"
+    value: 2.0                # m/s^2, near free fall
+    for_seconds: 0.08         # must hold this long
+    category: fall
+    severity: critical
+
+  - name: teleop_takeover
+    type: equals
+    channel: /control_mode
+    field: data
+    value: teleop
+    category: takeover
+    severity: minor
+
+  - name: localization_jump
+    type: delta
+    channel: /amcl_pose
+    field: pose.pose.position.x
+    max_change: 0.5           # metres within the window
+    window: 0.2
+    category: fault
+    severity: major
+
+  - name: controller_heartbeat
+    type: stale               # fires when a topic goes silent
+    channel: /controller/heartbeat
+    timeout: 0.5
+    category: comms_loss
+    severity: major
+
+ros2:
+  node_name: robot_blackbox
+  all_topics: false           # true = record everything visible (minus exclude)
+  include_images: false       # images/point clouds are summarised unless true
+  max_array: 256              # longer arrays are replaced by their length
+  use_header_stamp: false     # true = use msg.header.stamp instead of receive time
+  manual_trigger_topic: /blackbox/trigger   # ros2 topic pub /blackbox/trigger std_msgs/String "data: smoke"
+  incident_topic: /blackbox/incident        # JSON announcement of every incident
+  exclude: [/tf_static]
+  topics:
+    - {topic: /joint_states, max_rate_hz: 100}
+    - {topic: /wrist/wrench, channel: /wrist/wrench, type: geometry_msgs/msg/WrenchStamped}
+    - {topic: /safety/state}
+    - {topic: /imu/data, max_rate_hz: 200}
+    - {topic: /control_mode}
+    - {topic: /amcl_pose, qos: reliable}
+    - {topic: /cmd_vel}
+    - {topic: /odom, max_rate_hz: 50}
+    - {topic: /controller/heartbeat}
+    - {topic: /battery_state, max_rate_hz: 1}

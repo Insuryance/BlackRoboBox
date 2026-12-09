@@ -1,0 +1,21 @@
+name: Bug report
+description: Something is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the command or code, and the output. `rbb --version` helps.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "robot-blackbox 0.1.0, Python 3.12, Ubuntu 24.04, ROS 2 Jazzy"
+  - type: textarea
+    id: robot
+    attributes:
+      label: Robot / setup (optional)
+      description: Robot type, message rates, trigger config.

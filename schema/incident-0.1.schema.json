@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Insuryance/robot-black-box/blob/main/schema/incident-0.1.schema.json",
+  "title": "Robot Incident Manifest",
+  "description": "Open, vendor-neutral description of one robot incident: what triggered it, the robot and its software, the captured window, the evidence files and their integrity. Version 0.1.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "incident_id",
+    "created_at",
+    "occurred_at",
+    "category",
+    "severity",
+    "title",
+    "robot",
+    "trigger",
+    "events",
+    "window",
+    "channels",
+    "files",
+    "chain",
+    "recorder"
+  ],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schema_version": {"const": "0.1"},
+    "incident_id": {"type": "string", "pattern": "^[0-9]{8}T[0-9]{6}Z_[A-Za-z0-9_-]+_[0-9a-f]{6}$"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "category": {"$ref": "#/$defs/category"},
+    "severity": {"$ref": "#/$defs/severity"},
+    "title": {"type": "string"},
+    "robot": {
+      "type": "object",
+      "description": "Identity of the robot. Free-form; these keys are recommended so incidents compare across fleets.",
+      "properties": {
+        "id": {"type": "string"},
+        "model": {"type": "string"},
+        "manufacturer": {"type": "string"},
+        "serial": {"type": "string"},
+        "software_version": {"type": "string"},
+        "firmware_version": {"type": "string"},
+        "policy_version": {"type": "string", "description": "Version of the learned policy or model driving the robot."},
+        "site": {"type": "string"},
+        "fleet": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "trigger": {"$ref": "#/$defs/event"},
+    "events": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/event"}},
+    "window": {
+      "type": "object",
+      "required": ["start_ns", "end_ns", "trigger_ns", "pre_seconds", "post_seconds"],
+      "properties": {
+        "start_ns": {"type": "integer"},
+        "end_ns": {"type": "integer"},
+        "trigger_ns": {"type": "integer"},
+        "pre_seconds": {"type": "number", "minimum": 0},
+        "post_seconds": {"type": "number", "minimum": 0},
+        "start": {"type": "string"},
+        "end": {"type": "string"}
+      }
+    },
+    "context": {
+      "type": "object",
+      "description": "Operating context at trigger time, e.g. mode (autonomous, teleop, manual, maintenance), task, operator, zone.",
+      "additionalProperties": true
+    },
+    "channels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "encoding", "messages"],
+        "properties": {
+          "name": {"type": "string"},
+          "encoding": {"type": "string"},
+          "messages": {"type": "integer", "minimum": 0},
+          "first_ns": {"type": ["integer", "null"]},
+          "last_ns": {"type": ["integer", "null"]},
+          "dropped_by_memory_limit": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "required": ["recording"],
+      "properties": {
+        "recording": {
+          "type": "object",
+          "required": ["path", "format", "bytes", "sha256"],
+          "properties": {
+            "path": {"type": "string"},
+            "format": {"const": "mcap"},
+            "bytes": {"type": "integer"},
+            "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        }
+      },
+      "additionalProperties": {"type": "object"}
+    },
+    "chain": {
+      "type": "object",
+      "description": "Links each incident to the previous one from the same recorder, so deletions and edits are detectable.",
+      "required": ["sequence", "previous_manifest_sha256"],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 1},
+        "previous_manifest_sha256": {"type": ["string", "null"]}
+      }
+    },
+    "recorder": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+    },
+    "signature": {
+      "type": "object",
+      "description": "Ed25519 signature over the SHA-256 of the canonical JSON of this manifest without the signature field.",
+      "required": ["algorithm", "public_key", "manifest_sha256", "value"],
+      "properties": {
+        "algorithm": {"const": "ed25519"},
+        "public_key": {"type": "string", "description": "Base64 raw public key."},
+        "manifest_sha256": {"type": "string"},
+        "value": {"type": "string", "description": "Base64 signature."}
+      }
+    }
+  },
+  "$defs": {
+    "severity": {"enum": ["info", "minor", "major", "critical"]},
+    "category": {
+      "enum": ["collision", "e_stop", "fall", "takeover", "fault", "near_miss", "stall", "comms_loss", "policy_anomaly", "manual", "other"]
+    },
+    "event": {
+      "type": "object",
+      "required": ["name", "type", "category", "severity", "time_ns"],
+      "properties": {
+        "name": {"type": "string"},
+        "type": {"enum": ["threshold", "equals", "delta", "stale", "custom", "manual"]},
+        "category": {"$ref": "#/$defs/category"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "time_ns": {"type": "integer"},
+        "time": {"type": "string"},
+        "channel": {"type": "string"},
+        "field": {"type": "string"},
+        "value": {},
+        "threshold": {},
+        "message": {"type": "string"},
+        "context": {"type": "object"}
+      }
+    }
+  }
+}

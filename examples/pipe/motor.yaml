@@ -1,0 +1,13 @@
+robot: {id: conveyor-arm-3, model: Custom 4-axis}
+buffer: {pre_seconds: 5, post_seconds: 1}
+output: {dir: incidents}
+triggers:
+  - name: motor_overheat
+    type: threshold
+    channel: /motor/3
+    field: temp_c
+    op: ">"
+    value: 80
+    for_seconds: 0.2
+    category: fault
+    severity: major

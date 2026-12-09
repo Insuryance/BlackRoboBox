@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use Robot Black Box in research, please cite it."
+title: "Robot Black Box: an open flight recorder for robots"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/Insuryance/robot-black-box"
+version: 0.1.0
+date-released: 2026-12-10
+authors:
+  - name: "Robot Black Box contributors"

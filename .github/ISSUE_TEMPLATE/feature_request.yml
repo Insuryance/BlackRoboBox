@@ -1,0 +1,14 @@
+name: Feature or integration request
+description: A trigger, adapter, report idea, or a schema field your incidents need
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need, and for which robot?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What incident would this have helped you understand?

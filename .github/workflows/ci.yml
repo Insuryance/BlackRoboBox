@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python: "3.12"
+          - os: windows-latest
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests examples
+      - run: pytest -q
+      - name: End-to-end demo
+        run: |
+          rbb demo --out demo-out
+          rbb verify demo-out
+          rbb ls demo-out
+
+  ros2:
+    runs-on: ubuntu-latest
+    container: ros:jazzy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import the ROS 2 node inside a real ROS 2 image
+        shell: bash
+        run: |
+          apt-get update && apt-get install -y python3-pip
+          source /opt/ros/jazzy/setup.bash
+          pip install --break-system-packages -e .
+          python3 -c "import rclpy, rosidl_runtime_py; import robot_blackbox.ros2 as r; print('ros2 adapter ok')"
