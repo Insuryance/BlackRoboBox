@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Insuryance/robot-black-box/actions/workflows/ci.yml"><img src="https://github.com/Insuryance/robot-black-box/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Insuryance/BlackRoboBox/actions/workflows/ci.yml"><img src="https://github.com/Insuryance/BlackRoboBox/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"></a>
   <img src="https://img.shields.io/badge/python-3.9%E2%80%933.13-blue.svg" alt="Python 3.9-3.13">
   <img src="https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy%20%7C%20Kilted-22314E.svg" alt="ROS 2">
@@ -34,7 +34,7 @@ It runs in plain Python, inside ROS 2, or behind any language through a JSON pip
 ## Try it in 30 seconds
 
 ```bash
-pip install robot-blackbox      # or: pip install git+https://github.com/Insuryance/robot-black-box
+pip install robot-blackbox      # or: pip install git+https://github.com/Insuryance/BlackRoboBox
 rbb demo --open
 ```
 
@@ -233,7 +233,7 @@ Vote with 👍 on issues, or open one with what your robot needs.
 PRs are very welcome, especially adapters (Isaac, MuJoCo, LeRobot, PX4/ArduPilot MAVLink, VDA 5050), trigger types and report improvements. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
-git clone https://github.com/Insuryance/robot-black-box && cd robot-black-box
+git clone https://github.com/Insuryance/BlackRoboBox && cd BlackRoboBox
 pip install -e ".[dev]" && pytest
 ```
 

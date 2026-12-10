@@ -31,7 +31,7 @@ from .buffer import Record, iter_window
 from .signing import manifest_digest, sha256_file, sign_manifest
 
 SCHEMA_VERSION = "0.1"
-SCHEMA_URL = "https://github.com/Insuryance/robot-black-box/blob/main/schema/incident-0.1.schema.json"
+SCHEMA_URL = "https://github.com/Insuryance/BlackRoboBox/blob/main/schema/incident-0.1.schema.json"
 CHAIN_FILE = ".rbb-chain.json"
 MANIFEST = "incident.json"
 RECORDING = "recording.mcap"

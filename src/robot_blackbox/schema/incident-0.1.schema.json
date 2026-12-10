@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Insuryance/robot-black-box/blob/main/schema/incident-0.1.schema.json",
+  "$id": "https://github.com/Insuryance/BlackRoboBox/blob/main/schema/incident-0.1.schema.json",
   "title": "Robot Incident Manifest",
   "description": "Open, vendor-neutral description of one robot incident: what triggered it, the robot and its software, the captured window, the evidence files and their integrity. Version 0.1.",
   "type": "object",

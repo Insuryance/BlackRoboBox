@@ -36,8 +36,8 @@ validation = ["mujoco>=3", "numpy", "matplotlib", "psutil", "jsonschema>=4"]
 rbb = "robot_blackbox.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/Insuryance/robot-black-box"
-Issues = "https://github.com/Insuryance/robot-black-box/issues"
+Homepage = "https://github.com/Insuryance/BlackRoboBox"
+Issues = "https://github.com/Insuryance/BlackRoboBox/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/robot_blackbox"]

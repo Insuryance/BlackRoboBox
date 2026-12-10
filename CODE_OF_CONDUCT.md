@@ -6,5 +6,5 @@ In short: be respectful, assume good intent, critique ideas rather than people, 
 Harassment of any kind is not tolerated.
 
 Report problems privately to the maintainers by opening a confidential
-[security advisory](https://github.com/Insuryance/robot-black-box/security/advisories/new)
+[security advisory](https://github.com/Insuryance/BlackRoboBox/security/advisories/new)
 or by contacting a maintainer directly. Reports are handled confidentially.

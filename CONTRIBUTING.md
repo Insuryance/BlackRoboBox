@@ -10,7 +10,7 @@ Thanks for helping robots get a flight recorder. The most useful contributions r
 ## Setup
 
 ```bash
-git clone https://github.com/Insuryance/robot-black-box && cd robot-black-box
+git clone https://github.com/Insuryance/BlackRoboBox && cd BlackRoboBox
 pip install -e ".[dev]"
 pytest
 ruff check src tests examples
