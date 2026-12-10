@@ -360,7 +360,7 @@ def incident_storm(seconds: int = 120, rate: int = 1000, channels: int = 10) -> 
     msg = {"position": [0.1] * 7, "velocity": [0.2] * 7, "effort": [1.5] * 7}
     with tempfile.TemporaryDirectory() as d:
         bb = BlackBox(out_dir=d, auto_tick=False, pre_seconds=20, post_seconds=1, reports=False, max_pending=4)
-        bb.add_trigger(Threshold("storm", "/ch0", field="v", op=">", value=0.5, cooldown=0))
+        bb.add_trigger(Threshold("storm", "/ch0", field="v", op=">", value=0.5, cooldown=0, repeat_every=0.001))
         base = proc.memory_info().rss
         peak = 0
         for i in range(seconds * rate):

@@ -11,7 +11,7 @@ import json
 import math
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .bundle import RECORDING, iter_messages, load_manifest
 from .signing import sha256_file, verify_signature
@@ -68,16 +68,12 @@ def _mean_std(xs: List[float]) -> Tuple[float, float]:
     return m, math.sqrt(var)
 
 
-def _detrended_std(ts: List[float], vs: List[float]) -> float:
-    """Spread around the best-fit line: a ramp has none, a growing oscillation has plenty."""
-    n = len(vs)
-    if n < 3:
+def _roughness(vs: List[float]) -> float:
+    """Median absolute sample-to-sample change: grows with oscillation amplitude, ignores steps and ramps."""
+    if len(vs) < 3:
         return 0.0
-    mt, mv = sum(ts) / n, sum(vs) / n
-    stt = sum((t - mt) ** 2 for t in ts)
-    slope = sum((t - mt) * (v - mv) for t, v in zip(ts, vs)) / stt if stt > 0 else 0.0
-    res = [v - (mv + slope * (t - mt)) for t, v in zip(ts, vs)]
-    return math.sqrt(sum(r * r for r in res) / max(1, n - 2))
+    d = sorted(abs(b - a) for a, b in zip(vs, vs[1:]))
+    return d[len(d) // 2]
 
 
 def _baseline_windows(ts: List[float], vs: List[float]) -> Tuple[float, List[float], List[float]]:
@@ -96,18 +92,31 @@ def _baseline_windows(ts: List[float], vs: List[float]) -> Tuple[float, List[flo
     k = 0
     while t_start + k * step + RECENT_S <= t_end + 1e-9:
         lo, hi = t_start + k * step, t_start + k * step + RECENT_S
-        wt = [t for t, _ in pts if lo <= t < hi]
         w = [v for t, v in pts if lo <= t < hi]
         if len(w) >= 3:
             m, sd = _mean_std(w)
             means.append(m)
             plain.append(sd)
-            detr.append(_detrended_std(wt, w))
+            detr.append(_roughness(w))
         k += 1
     lag = 4  # windows that do not overlap
     diffs = [means[i + lag] - means[i] for i in range(len(means) - lag)]
     drift = math.sqrt(sum(d * d for d in diffs) / len(diffs)) if diffs else 0.0
     return drift, plain, detr
+
+
+def _window_means(ts: List[float], vs: List[float]) -> List[float]:
+    pts = [(t, v) for t, v in zip(ts, vs) if t < -RECENT_S]
+    if len(pts) < 20:
+        return []
+    t0, t1 = pts[0][0], pts[-1][0]
+    out, k, step = [], 0, RECENT_S / 4
+    while t0 + k * step + RECENT_S <= t1 + 1e-9:
+        w = [v for t, v in pts if t0 + k * step <= t < t0 + k * step + RECENT_S]
+        if len(w) >= 3:
+            out.append(sum(w) / len(w))
+        k += 1
+    return out
 
 
 def _outside(x: float, normal: List[float]) -> float:
@@ -120,7 +129,7 @@ def _outside(x: float, normal: List[float]) -> float:
     return 1.0
 
 
-def leading_indicators(series: Series, top: int = 6) -> List[Dict[str, Any]]:
+def leading_indicators(series: Series, top: int = 6, trigger: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Fields whose last ~2 s before the trigger differ most from their earlier baseline.
 
     Two kinds of change are scored and the larger one wins:
@@ -134,31 +143,38 @@ def leading_indicators(series: Series, top: int = 6) -> List[Dict[str, Any]]:
     for ch, fields in series.items():
         for name, (ts, vs) in fields.items():
             base = [v for t, v in zip(ts, vs) if t < -RECENT_S]
-            recent_t = [t for t in ts if -RECENT_S <= t <= 0]
             recent = [v for t, v in zip(ts, vs) if -RECENT_S <= t <= 0]
             if len(base) < 10 or len(recent) < 3:
                 continue
             mb, sb = _mean_std(base)
             mr, _ = _mean_std(recent)
-            sr = _detrended_std(recent_t, recent)
+            sr = _roughness(recent)
             delta = mr - mb
             scale = sb + 1e-3 * abs(mb) + 1e-9
             drift, plain, detr = _baseline_windows(ts, vs)
             # signals that wander on their own (temperatures, battery, slow drifts) are judged
             # against how much their 2 s average normally moves, not just their sample noise
             z_level = abs(delta) / max(scale, 1.5 * drift)
+            # ...or the recent average sits clearly outside every normal 2 s window average
+            means_b = _window_means(ts, vs)
+            if len(means_b) >= 3:
+                hi_m, lo_m = max(means_b), min(means_b)
+                outside = mr - hi_m if mr > hi_m else (lo_m - mr if mr < lo_m else 0.0)
+                spread_m = (hi_m - lo_m) + scale
+                z_level = max(z_level, 3.0 * outside / spread_m)
             # spread: the last 2 s must swing wider (or quieter) than EVERY normal 2 s window,
             # both around its mean and around its trend, so ramps and oscillation phase don't count
-            z_spread, ratio = 0.0, 1.0
+            z_spread, ratio, rough_change = 0.0, 1.0, False
             if plain and len(recent) >= 8 and max(plain) > 1e-12:
                 _, sr_plain = _mean_std(recent)
-                r_plain = _outside(sr_plain, plain)
-                r_detr = _outside(sr, detr) if max(detr) > 1e-12 else 1.0
-                r = min(r_plain, r_detr)
+                r = _outside(sr_plain, plain)
                 if r > 1.0:
                     z_spread = 3.0 * (r - 1.0)
-                    ratio = r if sr >= (sum(detr) / len(detr)) else 1.0 / r
-            kind = "spread" if z_spread > z_level else "level"
+                    ratio = r if sr_plain > max(plain) else 1.0 / r
+                # roughness (sample-to-sample change) tells an oscillation that changed amplitude
+                # apart from a step or ramp, which also widen the spread but are level changes
+                rough_change = bool(detr) and max(detr) > 1e-12 and _outside(sr, detr) > 1.25
+            kind = "spread" if (z_spread > z_level and rough_change) else "level"
             score = min(max(z_level, z_spread), 999.0)
             if score < 3:
                 continue
@@ -172,7 +188,16 @@ def leading_indicators(series: Series, top: int = 6) -> List[Dict[str, Any]]:
                 "change": delta, "kind": kind, "spread_ratio": ratio,
                 "score": score, "onset_s": onset,
             })
+    if trigger:
+        # the trigger's own signal jumping at the trigger moment is the event, not a clue
+        tch, tf = trigger.get("channel"), trigger.get("field")
+        out = [d for d in out if not (d["channel"] == tch and (not tf or d["field"] == tf or d["field"].startswith(tf))
+                                      and (d["onset_s"] is None or d["onset_s"] > -0.1))]
     out.sort(key=lambda d: d["score"], reverse=True)
+    if out:
+        # a clue far weaker than the strongest one is usually background drift, not a cause
+        floor = 0.1 * out[0]["score"]
+        out = [d for d in out if d["score"] >= floor]
     return out[:top]
 
 
@@ -514,7 +539,7 @@ def write_reports(folder: Path) -> Tuple[Path, Path]:
     folder = Path(folder)
     m = load_manifest(folder)
     series, counts = load_series(folder, m["trigger"]["time_ns"])
-    ind = leading_indicators(series)
+    ind = leading_indicators(series, trigger=m["trigger"])
     integ = integrity(folder, m)
     md = folder / "report.md"
     md.write_text(render_markdown(m, ind, integ, counts), encoding="utf-8")
@@ -526,7 +551,7 @@ def write_reports(folder: Path) -> Tuple[Path, Path]:
 def summary_json(folder: Path) -> Dict[str, Any]:
     m = load_manifest(folder)
     series, counts = load_series(folder, m["trigger"]["time_ns"])
-    return {"manifest": m, "leading_indicators": leading_indicators(series),
+    return {"manifest": m, "leading_indicators": leading_indicators(series, trigger=m["trigger"]),
             "integrity": integrity(folder, m), "messages": dict(counts)}
 
 

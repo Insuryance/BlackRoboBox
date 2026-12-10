@@ -1,0 +1,592 @@
+{
+  "suites": {
+    "triggers": {
+      "cases": 21,
+      "passed": 21,
+      "known_gaps": 0,
+      "failed": 0
+    },
+    "indicators": {
+      "cases": 8,
+      "passed": 6,
+      "known_gaps": 2,
+      "failed": 0
+    },
+    "narrative": {
+      "cases": 6,
+      "passed": 6,
+      "known_gaps": 0,
+      "failed": 0
+    }
+  },
+  "cases": [
+    {
+      "incidents": [
+        [
+          "hit",
+          6.0
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "spike_fires_once",
+      "why": "a single force spike above threshold is one incident at the spike",
+      "known_gap": false
+    },
+    {
+      "incidents": [],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "noise_below_threshold",
+      "why": "noisy signal that never crosses the threshold: no incident",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "fall",
+          6.11
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "hold_filters_blip",
+      "why": "for_seconds ignores a 30 ms blip but catches a 300 ms excursion",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "hit",
+          7.01
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "norm_reducer",
+      "why": "norm of a 3-vector: only the combined force crosses 80 N",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "overload",
+          5.01
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "abs_max_negative",
+      "why": "abs_max catches a large negative effort",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "off_track",
+          4.02
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "nested_path",
+      "why": "paths reach into nested dicts and lists",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "overheat",
+          3.05
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "sustained_fires_once",
+      "why": "a motor that stays overheated for 8 s is one incident, not one per cooldown",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "overheat",
+          3.05
+        ],
+        [
+          "overheat",
+          7.05
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "repeat_every_option",
+      "why": "repeat_every re-reports a persisting condition on purpose",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "overheat",
+          2.05
+        ],
+        [
+          "overheat",
+          9.05
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "reenters_after_clearing",
+      "why": "a second, separate excursion after the first clears is a new incident",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "estop",
+          3.0
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "equals_edge_not_level",
+      "why": "a held e-stop is reported once, at the press",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "estop",
+          2.0
+        ],
+        [
+          "estop",
+          7.0
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "equals_repress_after_release",
+      "why": "press, release, press again 4 s later: two incidents",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "takeover",
+          6.1
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "equals_string_mode",
+      "why": "mode switch to teleop is a takeover",
+      "known_gap": false
+    },
+    {
+      "incidents": [],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "equals_true_is_not_one",
+      "why": "a counter reaching 1 must not match value: true",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "jump",
+          8.02
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "delta_jump_vs_ramp",
+      "why": "a 0.6 m jump fires; a slow 3 m ramp does not",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "hb_lost",
+          7.5
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "stale_gap",
+      "why": "heartbeat silent for 0.8 s fires; a 0.3 s gap does not",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "hit",
+          5.01
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "merge_follow_on",
+      "why": "collision then e-stop 150 ms later is ONE incident with both events",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "hit",
+          4.0
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "cooldown_suppresses_repeat",
+      "why": "two spikes 1 s apart with 5 s cooldown: one trigger event",
+      "known_gap": false
+    },
+    {
+      "incidents": [],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "missing_field_and_nan",
+      "why": "messages without the field, NaN or strings never crash or fire",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "nan_action",
+          6.033
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "custom_function",
+      "why": "a custom rule flags NaN in an action vector",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "manual",
+          7.0
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "manual_trigger",
+      "why": "bb.trigger() from code records an incident at that time",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "hit",
+          6.0
+        ]
+      ],
+      "pass": true,
+      "problems": [],
+      "suite": "triggers",
+      "name": "out_of_order_messages",
+      "why": "late-arriving messages still land inside the right window",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [
+        [
+          "/motor",
+          "current_a",
+          166.1,
+          "level"
+        ]
+      ],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. In the 2 s before the trigger, the largest shifts from baseline were: `current_a` on /motor rose from 4.001 to 6.256, starting 1.50 s before.",
+      "pass": true,
+      "problems": [],
+      "suite": "indicators",
+      "name": "step_up",
+      "why": "motor current steps up 1.5 s before the stall",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [
+        [
+          "/policy",
+          "confidence",
+          68.8,
+          "level"
+        ]
+      ],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. In the 2 s before the trigger, the largest shifts from baseline were: `confidence` on /policy fell from 0.9299 to 0.802, starting 1.87 s before.",
+      "pass": true,
+      "problems": [],
+      "suite": "indicators",
+      "name": "ramp_down",
+      "why": "policy confidence ramps down over the last 2 s",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [
+        [
+          "/joints",
+          "effort[0]",
+          5.3,
+          "spread"
+        ]
+      ],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. In the 2 s before the trigger, the largest shifts from baseline were: `effort[0]` on /joints swung 2.8x wider than baseline, starting 1.80 s before.",
+      "pass": true,
+      "problems": [],
+      "suite": "indicators",
+      "name": "oscillation_grows",
+      "why": "joint effort swings 3x wider as friction rises (mean unchanged)",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [
+        [
+          "/wheel",
+          "vel",
+          5.9,
+          "spread"
+        ]
+      ],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. In the 2 s before the trigger, the largest shifts from baseline were: `vel` on /wheel went 3.0x quieter than baseline.",
+      "pass": true,
+      "problems": [],
+      "suite": "indicators",
+      "name": "goes_quiet",
+      "why": "wheel velocity stops oscillating: the drive stalled",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [
+        [
+          "/motor_temp",
+          "temp_c",
+          272.0,
+          "level"
+        ]
+      ],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. In the 2 s before the trigger, the largest shifts from baseline were: `temp_c` on /motor_temp rose from 55 to 64.63, starting 1.42 s before.",
+      "pass": true,
+      "problems": [],
+      "suite": "indicators",
+      "name": "low_rate_precursor",
+      "why": "a 5 Hz temperature sensor jumps 1.5 s before the stall",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. No recorded signal shifted strongly before the trigger, which points to a sudden external cause or a signal that is not being recorded.",
+      "pass": true,
+      "problems": [],
+      "suite": "indicators",
+      "name": "sudden_no_precursor",
+      "why": "external hit with no warning: the report should not invent a cause",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. No recorded signal shifted strongly before the trigger, which points to a sudden external cause or a signal that is not being recorded.",
+      "pass": false,
+      "problems": [
+        "top indicator None, expected ('/joints', 'effort[3]')"
+      ],
+      "suite": "indicators",
+      "name": "precursor_among_many_joints",
+      "why": "joint 4 of 7 drifts; the other six keep moving normally",
+      "known_gap": true
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. No recorded signal shifted strongly before the trigger, which points to a sudden external cause or a signal that is not being recorded.",
+      "pass": false,
+      "problems": [
+        "top indicator None, expected ('/motor', 'current_a')"
+      ],
+      "suite": "indicators",
+      "name": "slow_precursor_outside_window",
+      "why": "wear starts 6 s before the stall and is already 'normal' by the last 2 s",
+      "known_gap": true
+    },
+    {
+      "incidents": [
+        [
+          "collision",
+          6.0
+        ]
+      ],
+      "indicators": [],
+      "narrative": "At 2025-12-06 05:46:46.000 UTC, trigger `collision` fired on eval: norm(force) = 120 > 80. No recorded signal shifted strongly before the trigger, which points to a sudden external cause or a signal that is not being recorded.",
+      "pass": true,
+      "problems": [],
+      "suite": "narrative",
+      "name": "states_trigger_and_value",
+      "why": "the first sentence names the trigger, field and value",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "hit",
+          5.01
+        ]
+      ],
+      "indicators": [],
+      "narrative": "At 2025-12-06 05:46:45.010 UTC, trigger `hit` fired on eval: f = 120 > 80. 1 more event followed in the capture window: `estop` at +0.25 s. No recorded signal shifted strongly before the trigger, which points to a sudden external cause or a signal that is not being recorded.",
+      "pass": true,
+      "problems": [],
+      "suite": "narrative",
+      "name": "follow_on_timing",
+      "why": "follow-on events are listed with their time after the trigger",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [
+        [
+          "/policy",
+          "confidence",
+          496.0,
+          "level"
+        ]
+      ],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. In the 2 s before the trigger, the largest shifts from baseline were: `confidence` on /policy fell from 0.93 to 0.7762, starting 1.97 s before.",
+      "pass": true,
+      "problems": [],
+      "suite": "narrative",
+      "name": "direction_words",
+      "why": "a falling signal is described as falling",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [
+        [
+          "/joints",
+          "effort[0]",
+          5.3,
+          "spread"
+        ]
+      ],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. In the 2 s before the trigger, the largest shifts from baseline were: `effort[0]` on /joints swung 2.8x wider than baseline, starting 1.80 s before.",
+      "pass": true,
+      "problems": [],
+      "suite": "narrative",
+      "name": "spread_words",
+      "why": "a widening oscillation is described as swinging wider, not as a level shift",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "stall",
+          10.02
+        ]
+      ],
+      "indicators": [],
+      "narrative": "At 2025-12-06 05:46:50.020 UTC, trigger `stall` fired on eval: error = 0.3 > 0.1. No recorded signal shifted strongly before the trigger, which points to a sudden external cause or a signal that is not being recorded.",
+      "pass": true,
+      "problems": [],
+      "suite": "narrative",
+      "name": "honest_when_unsure",
+      "why": "with no precursor the report says so instead of guessing",
+      "known_gap": false
+    },
+    {
+      "incidents": [
+        [
+          "hit",
+          6.0
+        ]
+      ],
+      "indicators": [],
+      "narrative": "At 2025-12-06 05:46:46.000 UTC, trigger `hit` fired on eval: f = 120 > 80. No recorded signal shifted strongly before the trigger, which points to a sudden external cause or a signal that is not being recorded. Operating context: mode = teleop, operator = ops-7.",
+      "pass": true,
+      "problems": [],
+      "suite": "narrative",
+      "name": "includes_context",
+      "why": "operating context is part of the story",
+      "known_gap": false
+    }
+  ]
+}

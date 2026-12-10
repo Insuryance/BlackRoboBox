@@ -171,6 +171,17 @@ class Trigger:
         self.message = message
         self._last_fired_ns: Optional[int] = None
 
+    def reset(self) -> None:
+        """Forget all state (cooldowns, holds, edges). Called when the recorder's clock resets."""
+        self._last_fired_ns = None
+        for attr in ("_since", "_prev_match", "_in_excursion"):
+            if hasattr(self, attr):
+                setattr(self, attr, None if attr == "_since" else False)
+        if hasattr(self, "_hist"):
+            self._hist = []
+        if hasattr(self, "_armed"):
+            self._armed = True
+
     def _cooling(self, t_ns: int) -> bool:
         return self._last_fired_ns is not None and t_ns - self._last_fired_ns < self.cooldown_ns
 
@@ -200,13 +211,27 @@ class Trigger:
 
 
 class Threshold(Trigger):
-    """Fire when ``reduce(field) <op> value``. E.g. force norm > 80 N."""
+    """Fire when ``reduce(field) <op> value``. E.g. force norm > 80 N.
+
+    Fires once per excursion: it re-arms when the condition clears (and the cooldown has passed),
+    or repeats every ``repeat_every`` seconds while the condition persists, if set.
+    """
 
     type = "threshold"
 
+    def on_message(self, t_ns: int, data: Any) -> Optional[TriggerEvent]:
+        # always evaluate, so the end of an excursion is noticed even during a cooldown
+        return self.check(t_ns, data)
+
     def __init__(self, name: str, channel: str, field: Optional[str], op: str, value: float,
-                 reduce: str = "value", for_seconds: float = 0.0, **kw: Any):
+                 reduce: str = "value", for_seconds: float = 0.0, repeat_every: Optional[float] = None, **kw: Any):
         super().__init__(name, channel, **kw)
+        # Fire once when the condition starts; fire again only after it has cleared, or every
+        # ``repeat_every`` seconds while it persists (an overheating motor is one incident, not one per cooldown).
+        self.repeat_ns = int(repeat_every * 1e9) if repeat_every else None
+        if self.repeat_ns is not None and self.cooldown_ns > self.repeat_ns:
+            self.cooldown_ns = self.repeat_ns
+        self._in_excursion = False
         if op not in _OPS:
             raise ValueError(f"op must be one of {list(_OPS)}")
         if reduce not in REDUCERS:
@@ -228,13 +253,20 @@ class Threshold(Trigger):
         v = REDUCERS[self.reduce](xs)
         if not _OPS[self.op](v, self.value):
             self._since = None
+            self._in_excursion = False
+            return None
+        if self._in_excursion and not (self.repeat_ns and self._last_fired_ns is not None
+                                       and t_ns - self._last_fired_ns >= self.repeat_ns):
             return None
         if self.for_ns:
             if self._since is None:
                 self._since = t_ns
             if t_ns - self._since < self.for_ns:
                 return None
+        if self._cooling(t_ns):
+            return None
         self._since = None
+        self._in_excursion = True
         label = self.field or "value"
         if self.reduce != "value":
             label = f"{self.reduce}({label})"
@@ -263,13 +295,20 @@ class Equals(Trigger):
         raw = get_field(data, self.field)
         if raw is _MISSING:
             return None
-        match = raw == self.value
+        match = _same(raw, self.value)
         fired = match and not self._prev_match
         self._prev_match = match
         if not fired or self._cooling(t_ns):
             return None
         return self._fire(t_ns, field=self.field, value=raw,
                           message=self.message or f"{self.field or 'value'} became {raw!r}")
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Equality that doesn't confuse booleans with numbers (in Python, ``1 == True``)."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    return a == b
 
 
 class Delta(Trigger):

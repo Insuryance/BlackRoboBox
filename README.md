@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy%20%7C%20Kilted-22314E.svg" alt="ROS 2">
   <img src="https://img.shields.io/badge/format-MCAP-orange.svg" alt="MCAP">
   <a href="docs/VALIDATION.md"><img src="https://img.shields.io/badge/validation-27%2F27%20checks-brightgreen.svg" alt="Validation: 27/27 checks"></a>
+  <a href="docs/EVALS.md"><img src="https://img.shields.io/badge/evals-33%2F35%20cases-brightgreen.svg" alt="Evals: 33/35 cases"></a>
 </p>
 
 ---
@@ -34,9 +35,11 @@ It runs in plain Python, inside ROS 2, or behind any language through a JSON pip
 ## Try it in 30 seconds
 
 ```bash
-pip install robot-blackbox      # or: pip install git+https://github.com/Insuryance/BlackRoboBox
+pip install git+https://github.com/Insuryance/BlackRoboBox    # PyPI release (`pip install robot-blackbox`) coming soon
 rbb demo --open
 ```
+
+The repository is **BlackRoboBox**, the Python package is `robot-blackbox` (`import robot_blackbox`), and the command is `rbb`.
 
 The demo simulates a mobile manipulator at 100 Hz. A tote left in its workcell causes a collision, and the safety system trips the e-stop. You get a real, signed incident bundle, and the report opens in your browser:
 
@@ -102,7 +105,7 @@ Log observations, actions and confidence, then trigger on uncertainty, NaNs or o
 
 | Type | Fires when | Example |
 | --- | --- | --- |
-| `threshold` | `reduce(field) <op> value`, optionally held for `for_seconds` | force norm > 80 N; IMU z-accel < 2 m/s² for 80 ms (fall) |
+| `threshold` | `reduce(field) <op> value`, optionally held for `for_seconds`; once per excursion (or every `repeat_every` s) | force norm > 80 N; IMU accel < 3 m/s² for 100 ms (fall) |
 | `equals` | a field **becomes** a value (edge, not level) | `estop == true`; `control_mode == "teleop"` (takeover) |
 | `delta` | a field jumps by more than X within a window | localization x jumps 0.5 m in 200 ms |
 | `stale` | a channel goes silent | controller heartbeat missing for 500 ms |
@@ -126,6 +129,7 @@ rbb ls                         # every incident, newest last
 rbb show <id>                  # what happened, in the terminal
 rbb verify incidents/          # hashes + signatures + chain (catches edited AND deleted incidents)
 rbb pack <id>                  # zip it for a customer, an auditor or a vendor
+rbb stats fleet/*/ --by policy_version --hours "v3.1=800,v3.2=950"   # incidents per 1,000 h per version
 ```
 
 ### An open incident schema
@@ -178,6 +182,8 @@ Every release runs a [validation suite](docs/VALIDATION.md) against the real rec
 
 Validation also found and fixed real bugs, including control-loop stalls, a crash window that broke the chain, a verifier crash on hostile manifests and missed indicators. The full list is in [VALIDATION.md](docs/VALIDATION.md#what-this-validation-changed). Run it yourself: `pip install -e ".[validation]" && python validation/run_all.py`.
 
+**Evals** run on every pull request: [35 hand-labelled cases](docs/EVALS.md) with known right answers. Does a trigger fire exactly once at the right moment? Does the report blame the real precursor, ignore distractors, and admit when it has no clue? 33 pass, and 2 known gaps are documented openly as good first issues.
+
 <p align="center"><img src="docs/images/validation/latency.png" alt="log() latency before and after validation fixes" width="640"></p>
 
 ## How it works
@@ -221,7 +227,7 @@ One YAML file covers the robot identity, buffer sizes, output and retention, the
 - [ ] C++ / Rust core for real-time loops, with Python bindings
 - [ ] Camera keyframes around the trigger (JPEG/H.264 attachments)
 - [ ] Upload hooks: S3 / GCS / HTTP with retry and offline queue
-- [ ] `rbb stats`: incidents per 1,000 operating hours by category, robot and software/policy version
+- [x] `rbb stats`: incidents per 1,000 operating hours by category, robot and software/policy version
 - [ ] LeRobot / Open X-Embodiment export, to turn failures into training data
 - [ ] Prometheus metrics and a Grafana dashboard
 - [ ] Incident schema v1.0, developed with the community
@@ -230,11 +236,11 @@ Vote with 👍 on issues, or open one with what your robot needs.
 
 ## Contributing
 
-PRs are very welcome, especially adapters (Isaac, MuJoCo, LeRobot, PX4/ArduPilot MAVLink, VDA 5050), trigger types and report improvements. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+PRs are very welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has a map of the code, how changes are checked, and a list of [good first issues](CONTRIBUTING.md#where-to-contribute): adapters (LeRobot, PX4/MAVLink, Isaac Sim), `rbb stats` filters, report polish, and two open eval gaps.
 
 ```bash
 git clone https://github.com/Insuryance/BlackRoboBox && cd BlackRoboBox
-pip install -e ".[dev]" && pytest
+pip install -e ".[dev]" && make test evals
 ```
 
 If this saves you an afternoon of bag-file archaeology, **please star the repo**. It helps other robotics teams find it.

@@ -31,11 +31,17 @@ When the field holds several numbers (a list or a dict), `reduce` turns them int
 ```
 
 `op`: `>`, `>=`, `<`, `<=`, `==`, `!=`. `for_seconds` requires the condition to hold
-continuously for that long, which filters out single-sample spikes.
+continuously for that long, which filters out single-sample spikes. Pick it from physics where
+you can. A fall of height h takes sqrt(2h/g) seconds, so 100 ms of free fall is about a 5 cm drop.
+
+A threshold fires **once per excursion**. A motor that stays overheated for ten minutes is one
+incident. It re-arms when the condition clears (and the cooldown has passed). To be reminded while a
+condition persists, set `repeat_every: 60` (seconds).
 
 ## `equals`
 
-Fires on the **transition** into a value, so a held e-stop is reported once.
+Fires on the **transition** into a value, so a held e-stop is reported once. Booleans are compared
+strictly: `value: true` does not match a counter that reaches `1`.
 
 ```yaml
 - {name: e_stop, type: equals, channel: /safety/state, field: estop, value: true, category: e_stop}

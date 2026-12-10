@@ -80,7 +80,7 @@ def _print_summary(folder: Path) -> None:
 
     m = load_manifest(folder)
     series, counts = load_series(folder, m["trigger"]["time_ns"])
-    ind = leading_indicators(series)
+    ind = leading_indicators(series, trigger=m["trigger"])
     sev = m["severity"]
     print()
     print(f"  {_c(SEV.get(sev, '0'), sev.upper())}  {bold(m['title'])}")
@@ -272,6 +272,21 @@ def cmd_pipe(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_stats(a: argparse.Namespace) -> int:
+    from .stats import group, load_all, parse_hours, to_csv, to_table
+
+    ms = load_all([Path(d) for d in a.dirs])
+    rows = group(ms, a.by, parse_hours(a.hours))
+    if a.format == "json":
+        print(json.dumps(rows, indent=2))
+    elif a.format == "csv":
+        print(to_csv(rows), end="")
+    else:
+        print(bold(f"{len(ms)} incidents by {a.by}"))
+        print(to_table(rows))
+    return 0
+
+
 def cmd_ros2(a: argparse.Namespace) -> int:
     from .ros2 import main as ros_main
 
@@ -332,6 +347,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--config", required=True)
     s.add_argument("--out")
     s.set_defaults(fn=cmd_pipe)
+
+    s = sub.add_parser("stats", help="incident counts and rates across a fleet")
+    s.add_argument("dirs", nargs="*", default=["incidents"], help="incident folders (one per robot is fine)")
+    s.add_argument("--by", default="category",
+                   help="category | severity | trigger | robot | model | software_version | policy_version | site | mode | day")
+    s.add_argument("--hours", help="operating hours: '1200' for all, or 'v3.1=800,v3.2=950' per group value")
+    s.add_argument("--format", choices=["table", "json", "csv"], default="table")
+    s.set_defaults(fn=cmd_stats)
 
     s = sub.add_parser("ros2", help="run the ROS 2 recorder node")
     s.add_argument("--config", required=True)

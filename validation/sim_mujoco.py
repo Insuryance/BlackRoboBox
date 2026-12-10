@@ -309,7 +309,7 @@ def run_wear(seed: int, work: Path) -> Episode:
         folder = Path(ep.incidents[0]["folder"])
         man = ep.incidents[0]["manifest"]
         series, _ = load_series(folder, man["trigger"]["time_ns"])
-        ind = leading_indicators(series)
+        ind = leading_indicators(series, trigger=man["trigger"])
         ep.extra["indicators"] = [(i["channel"], i["field"], round(i["score"], 1), i["onset_s"]) for i in ind[:5]]
         tag = f"[{joint}]"
         other = f"[{1 - joint}]"

@@ -37,7 +37,9 @@ log = logging.getLogger("robot_blackbox")
 TimeLike = Union[int, float, None]
 
 
-def _to_ns(t: TimeLike) -> int:
+def _to_ns(t: TimeLike, t_ns: Optional[int] = None) -> int:
+    if t_ns is not None:
+        return int(t_ns)
     if t is None:
         return time.time_ns()
     if isinstance(t, int) and t > 10**14:  # already nanoseconds
@@ -165,12 +167,14 @@ class BlackBox:
 
     # ------------------------------------------------------------- hot path
 
-    def log(self, channel: str, data: Any, t: TimeLike = None) -> Optional[TriggerEvent]:
-        """Record one message. ``t`` is seconds (float) or nanoseconds (int); default: now.
+    def log(self, channel: str, data: Any, t: TimeLike = None, t_ns: Optional[int] = None) -> Optional[TriggerEvent]:
+        """Record one message.
 
+        Pass the robot's timestamp as ``t`` (seconds, float) or ``t_ns`` (integer nanoseconds).
+        Default: wall-clock now. (An int ``t`` above 1e14 is also read as nanoseconds.)
         Returns the trigger event if this message fired one.
         """
-        t_ns = _to_ns(t)
+        t_ns = _to_ns(t, t_ns)
         payload = data if isinstance(data, (bytes, bytearray)) else _encode(data)
         with self._lock:
             if self._closed:
@@ -188,9 +192,10 @@ class BlackBox:
             return fired
 
     def trigger(self, name: str = "manual", message: str = "", severity: str = "major",
-                category: str = "manual", t: TimeLike = None, **context: Any) -> TriggerEvent:
+                category: str = "manual", t: TimeLike = None, t_ns: Optional[int] = None,
+                **context: Any) -> TriggerEvent:
         """Fire an incident from code (an exception handler, an operator button, a test)."""
-        t_ns = _to_ns(t)
+        t_ns = _to_ns(t, t_ns)
         ev = TriggerEvent(name=name, type="manual", category=category, severity=severity,
                           t_ns=t_ns, message=message or name, context=context)
         with self._lock:
@@ -199,9 +204,9 @@ class BlackBox:
             self._maybe_finalize(t_ns)
         return ev
 
-    def tick(self, t: TimeLike = None) -> None:
+    def tick(self, t: TimeLike = None, t_ns: Optional[int] = None) -> None:
         """Advance time without a message: checks stale channels and finishes captures."""
-        t_ns = _to_ns(t)
+        t_ns = _to_ns(t, t_ns)
         with self._lock:
             self._advance(t_ns)
             self._check_stale(t_ns)
@@ -219,7 +224,7 @@ class BlackBox:
             self._pending = None
             self._last_t_ns = None
             for trig in self.triggers:
-                trig._last_fired_ns = None
+                trig.reset()
         if self._last_t_ns is None or t_ns >= self._last_t_ns:
             self._last_t_ns = t_ns
             self._last_wall_ns = time.monotonic_ns()
@@ -339,6 +344,20 @@ class BlackBox:
         if self._background:
             self._queue.join()
         return list(self.incidents)
+
+    def wait_until_written(self, timeout: Optional[float] = None) -> bool:
+        """Block until every queued incident is on disk (captures still in progress are not forced).
+
+        Returns ``False`` if ``timeout`` (seconds) passed first.
+        """
+        if not self._background:
+            return True
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while self._queue.unfinished_tasks:
+            if deadline is not None and time.monotonic() > deadline:
+                return False
+            time.sleep(0.01)
+        return True
 
     def close(self) -> List[Path]:
         if self._closed:
