@@ -15,7 +15,7 @@ _ALLOWED = {"robot", "buffer", "output", "signing", "triggers", "ros2", "context
 
 
 def load_config(path: Union[str, Path]) -> Dict[str, Any]:
-    text = Path(path).read_text()
+    text = Path(path).read_text(encoding="utf-8")
     cfg = yaml.safe_load(os.path.expandvars(text)) or {}
     if not isinstance(cfg, dict):
         raise ValueError(f"{path}: top level must be a mapping")

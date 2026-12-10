@@ -80,10 +80,10 @@ def main() -> int:
 
     if quick:  # smoke runs never overwrite the published full report
         (RESULTS / "quick").mkdir(parents=True, exist_ok=True)
-        (RESULTS / "quick" / "results.json").write_text(json.dumps(res, indent=2, default=str))
+        (RESULTS / "quick" / "results.json").write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
         md, img, rel = RESULTS / "quick" / "VALIDATION.md", RESULTS / "quick" / "images", "images"
     else:
-        (RESULTS / "results.json").write_text(json.dumps(res, indent=2, default=str))
+        (RESULTS / "results.json").write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
         md, img, rel = ROOT / "docs" / "VALIDATION.md", IMG, "images/validation"
     report_md.write(res, md, img, rel)
     print(f"done in {res['runtime_s']} s -> {md.relative_to(ROOT)}")

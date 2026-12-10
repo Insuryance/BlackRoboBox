@@ -86,7 +86,7 @@ def main(config_path: str) -> int:  # pragma: no cover - needs a ROS 2 install
             return self.get_clock().now().nanoseconds or time.time_ns()
 
         def _announce(self, folder: Path) -> None:
-            m = json.loads((folder / "incident.json").read_text())
+            m = json.loads((folder / "incident.json").read_text(encoding="utf-8"))
             out = String()
             out.data = json.dumps({"incident_id": m["incident_id"], "path": str(folder.resolve()),
                                    "category": m["category"], "severity": m["severity"], "title": m["title"]})

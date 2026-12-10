@@ -280,7 +280,7 @@ def cmd_ros2(a: argparse.Namespace) -> int:
 
 def cmd_schema(a: argparse.Namespace) -> int:
     p = Path(__file__).parent / "schema" / "incident-0.1.schema.json"
-    print(p.read_text() if not a.path else p)
+    print(p.read_text(encoding="utf-8") if not a.path else p)
     return 0
 
 

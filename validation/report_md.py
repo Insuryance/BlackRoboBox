@@ -392,4 +392,4 @@ def write(r: Dict[str, Any], out: Path, img_dir: Path, rel: str = "images/valida
     a("- Timing results come from a shared cloud VM with Python's GIL. Measure on your target hardware.")
     a("")
     a("Raw numbers: `validation/results/results.json`.")
-    out.write_text("\n".join(L) + "\n")
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")

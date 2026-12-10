@@ -517,9 +517,9 @@ def write_reports(folder: Path) -> Tuple[Path, Path]:
     ind = leading_indicators(series)
     integ = integrity(folder, m)
     md = folder / "report.md"
-    md.write_text(render_markdown(m, ind, integ, counts))
+    md.write_text(render_markdown(m, ind, integ, counts), encoding="utf-8")
     hp = folder / "report.html"
-    hp.write_text(render_html(m, series, ind, integ, counts))
+    hp.write_text(render_html(m, series, ind, integ, counts), encoding="utf-8")
     return hp, md
 
 
@@ -537,6 +537,6 @@ if __name__ == "__main__":  # pragma: no cover
         try:
             write_reports(Path(sys.argv[2]))
         except Exception as exc:
-            (Path(sys.argv[2]) / "report_error.txt").write_text(repr(exc))
+            (Path(sys.argv[2]) / "report_error.txt").write_text(repr(exc), encoding="utf-8")
     else:
         print(json.dumps(summary_json(Path(sys.argv[1])), indent=2, default=str))

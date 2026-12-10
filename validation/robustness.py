@@ -164,14 +164,14 @@ def tamper_fuzz(byte_flips: int = 400, field_edits: int = 300, seed: int = 7) ->
         for _k in range(field_edits):
             folder = rng.choice(b)
             mp = folder / "incident.json"
-            orig = mp.read_text()
+            orig = mp.read_text(encoding="utf-8")
             m = json.loads(orig)
             path = _random_leaf(m, rng, exclude={"signature"})
             _mutate(m, path, rng)
-            mp.write_text(json.dumps(m, indent=2))
+            mp.write_text(json.dumps(m, indent=2), encoding="utf-8")
             if _quiet_cli(["verify", str(folder), "--pubkey", str(pub)]) != 0:
                 detected += 1
-            mp.write_text(orig)
+            mp.write_text(orig, encoding="utf-8")
         edits = {"attempts": field_edits, "detected": detected}
 
         # 3) deleting one incident from the middle of the history
@@ -193,7 +193,7 @@ def tamper_fuzz(byte_flips: int = 400, field_edits: int = 300, seed: int = 7) ->
         m["severity"] = "info"
         m.pop("signature")
         sign_manifest(m, load_private_key(evil))
-        (b[3] / "incident.json").write_text(json.dumps(m))
+        (b[3] / "incident.json").write_text(json.dumps(m), encoding="utf-8")
         forged_selfkey = _quiet_cli(["verify", str(b[3])]) != 0
         forged_pinned = _quiet_cli(["verify", str(b[3]), "--pubkey", str(pub)]) != 0
 
@@ -412,7 +412,7 @@ def schema_validity(folders: List[Path]) -> Dict[str, Any]:
 
     from robot_blackbox.bundle import load_manifest
 
-    schema = json.loads((Path(__file__).parents[1] / "schema" / "incident-0.1.schema.json").read_text())
+    schema = json.loads((Path(__file__).parents[1] / "schema" / "incident-0.1.schema.json").read_text(encoding="utf-8"))
     bad = []
     for f in folders:
         try:

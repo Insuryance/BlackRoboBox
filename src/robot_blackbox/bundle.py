@@ -61,7 +61,7 @@ def _read_chain(out_dir: Path) -> Dict[str, Any]:
     chain: Dict[str, Any] = {"sequence": 0, "last_manifest_sha256": None}
     if p.exists():
         try:
-            chain = json.loads(p.read_text())
+            chain = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             chain = _rebuild_chain(out_dir)
     else:
@@ -93,7 +93,7 @@ def _rebuild_chain(out_dir: Path) -> Dict[str, Any]:
 
 def _write_chain(out_dir: Path, chain: Dict[str, Any]) -> None:
     tmp = out_dir / (CHAIN_FILE + ".tmp")
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         f.write(json.dumps(chain, indent=2))
         f.flush()
         os.fsync(f.fileno())
@@ -236,7 +236,7 @@ def _write_bundle(
     }
     if signing_key is not None:
         sign_manifest(manifest, signing_key)
-    (folder / MANIFEST).write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    (folder / MANIFEST).write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     _fsync_dir_files(folder)
     head = {"sequence": chain["sequence"] + 1, "last_manifest_sha256": manifest_digest(manifest)}
     _write_chain(out_dir, {**chain, "pending": {"name": inc.incident_id, **{
@@ -251,7 +251,7 @@ def _write_bundle(
         try:
             write_reports(folder)
         except Exception as e:  # a report failure must never lose the evidence
-            (folder / "report_error.txt").write_text(repr(e))
+            (folder / "report_error.txt").write_text(repr(e), encoding="utf-8")
     elif make_reports:
         _spawn_report(folder)
     return folder
@@ -322,7 +322,7 @@ def _title(primary: Dict[str, Any], robot: Dict[str, Any]) -> str:
 
 
 def load_manifest(folder: Path) -> Dict[str, Any]:
-    return json.loads((Path(folder) / MANIFEST).read_text())
+    return json.loads((Path(folder) / MANIFEST).read_text(encoding="utf-8"))
 
 
 def iter_messages(folder: Path) -> Iterator[Tuple[str, int, Any]]:
