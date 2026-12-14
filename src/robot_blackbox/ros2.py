@@ -130,13 +130,19 @@ def main(config_path: str) -> int:  # pragma: no cover - needs a ROS 2 install
                 self.bb.log(channel, data, t=t / 1e9)
             return cb
 
+    try:  # Humble+: Ctrl-C shuts the context down and spin() raises this instead of KeyboardInterrupt
+        from rclpy.executors import ExternalShutdownException
+    except ImportError:  # pragma: no cover - very old rclpy
+        ExternalShutdownException = KeyboardInterrupt  # type: ignore[misc,assignment]  # noqa: N806
+
     node = BlackBoxNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
+    except (KeyboardInterrupt, ExternalShutdownException):
+        node.get_logger().info("shutting down; finishing any capture in progress")
     finally:
-        node.bb.close()
+        written = node.bb.close()  # finishes an open capture, waits for the writer and reports
+        print(f"robot_blackbox: {len(written)} incident(s) recorded this session", flush=True)
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

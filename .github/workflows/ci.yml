@@ -84,10 +84,20 @@ jobs:
     container: ros:jazzy
     steps:
       - uses: actions/checkout@v5
-      - name: Import the ROS 2 node inside a real ROS 2 image
+      - name: Install into a real ROS 2 Jazzy environment
         shell: bash
         run: |
           apt-get update && apt-get install -y python3-pip
-          source /opt/ros/jazzy/setup.bash
           pip install --break-system-packages -e .
-          python3 -c "import rclpy, rosidl_runtime_py; import robot_blackbox.ros2 as r; print('ros2 adapter ok')"
+      - name: Live test - real node, real topics, collision + manual trigger, Ctrl-C
+        shell: bash
+        run: bash integration/ros2/live_test.sh
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the ROS 2 image
+        run: docker build -t blackrobobox:ros2 -f integration/ros2/Dockerfile .
+      - name: Smoke test the image
+        run: docker run --rm blackrobobox:ros2 --version

@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- `bb.trigger()` and `bb.tick()` without a time used wall-clock time. On a robot logging in sim
+  or ROS time this looked like a huge clock jump and **cleared the buffer the incident was
+  meant to save** (operator buttons and the `with BlackBox(...)` crash handler were affected).
+  They now use "now" on the robot's own timebase.
+- `rbb ros2` on Ctrl-C: catches rclpy's `ExternalShutdownException`, finishes any capture in
+  progress and exits 0.
+
+### Added
+- Live ROS 2 integration test in CI: real node, real publishers, collision + manual trigger.
+- `integration/ros2/Dockerfile` (any distro via `ROS_DISTRO`), built and smoke-tested in CI.
+- Dependabot (pip, Actions, Docker) and CodeQL scanning.
+
 ## 0.1.1 (2026-12-14)
 
 Quality release: a full review with new static checks, mutation testing and CLI hardening. See [docs/QUALITY.md](docs/QUALITY.md).

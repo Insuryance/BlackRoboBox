@@ -195,8 +195,13 @@ class BlackBox:
     def trigger(self, name: str = "manual", message: str = "", severity: str = "major",
                 category: str = "manual", t: TimeLike = None, t_ns: Optional[int] = None,
                 **context: Any) -> TriggerEvent:
-        """Fire an incident from code (an exception handler, an operator button, a test)."""
-        t_ns = _to_ns(t, t_ns)
+        """Fire an incident from code (an exception handler, an operator button, a test).
+
+        Without ``t``/``t_ns`` the time is "now" on the robot's own timebase (the last logged
+        time plus elapsed wall time), so sim-time or ROS-time recordings are not mistaken for a
+        clock jump.
+        """
+        t_ns = self._now_ns(t, t_ns)
         ev = TriggerEvent(name=name, type="manual", category=category, severity=severity,
                           t_ns=t_ns, message=message or name, context=context)
         with self._lock:
@@ -207,13 +212,22 @@ class BlackBox:
 
     def tick(self, t: TimeLike = None, t_ns: Optional[int] = None) -> None:
         """Advance time without a message: checks stale channels and finishes captures."""
-        t_ns = _to_ns(t, t_ns)
+        t_ns = self._now_ns(t, t_ns)
         with self._lock:
             self._advance(t_ns)
             self._check_stale(t_ns)
             self._maybe_finalize(t_ns)
 
     # ------------------------------------------------------------ internals
+
+    def _now_ns(self, t: TimeLike, t_ns: Optional[int]) -> int:
+        """An explicit time, else "now" extrapolated on the timebase the robot logs in."""
+        if t is not None or t_ns is not None:
+            return _to_ns(t, t_ns)
+        with self._lock:
+            if self._last_t_ns is not None and self._last_wall_ns is not None:
+                return self._last_t_ns + (time.monotonic_ns() - self._last_wall_ns)
+        return _to_ns(None)
 
     def _advance(self, t_ns: int) -> None:
         if self._last_t_ns is not None and t_ns < self._last_t_ns - self.buffers.max_seconds * 1e9:

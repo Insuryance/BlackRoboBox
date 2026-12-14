@@ -203,3 +203,38 @@ def test_wait_until_written_times_out(tmp_path):
     assert bb.wait_until_written(timeout=10) is True
     bb.close()
     assert make_bb(tmp_path / "fg").wait_until_written() is True  # foreground recorders are always written
+
+
+def test_trigger_without_time_uses_the_robots_timebase(tmp_path):
+    """Regression: logging in sim time, then bb.trigger() with no t, used wall time and
+    looked like a 56-year clock jump, which wiped the buffer it was meant to save."""
+    from robot_blackbox import BlackBox
+
+    bb = BlackBox(robot={"id": "sim"}, out_dir=tmp_path, pre_seconds=5, post_seconds=0,
+                  background=False, reports=False, auto_tick=False)
+    for i in range(300):
+        bb.log("/joint", {"q": i}, t=i * 0.01)   # sim time starting at 0
+    bb.trigger("operator_button")
+    written = bb.close()
+    assert bb.clock_resets == 0
+    assert len(written) == 1
+    from robot_blackbox.bundle import iter_messages
+    assert sum(1 for _ in iter_messages(written[0])) >= 290
+
+
+def test_context_manager_crash_keeps_sim_time_history(tmp_path):
+    from robot_blackbox import BlackBox
+    from robot_blackbox.bundle import iter_messages
+
+    bb = BlackBox(robot={"id": "sim"}, out_dir=tmp_path, pre_seconds=5, post_seconds=0,
+                  background=False, reports=False, auto_tick=False)
+    try:
+        with bb:
+            for i in range(200):
+                bb.log("/joint", {"q": i}, t=1000.0 + i * 0.01)
+            raise RuntimeError("planner crashed")
+    except RuntimeError:
+        pass
+    bundles = sorted(p for p in tmp_path.iterdir() if p.is_dir() and not p.name.startswith("."))
+    assert len(bundles) == 1
+    assert sum(1 for _ in iter_messages(bundles[0])) >= 190

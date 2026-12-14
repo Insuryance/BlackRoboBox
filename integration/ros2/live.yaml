@@ -1,0 +1,14 @@
+# Config for the live ROS 2 integration test (CI). Also a minimal real-world starting point.
+robot: {id: ci-ros2, model: CI test rig, software_version: "1.0"}
+buffer: {pre_seconds: 5, post_seconds: 1}
+output: {dir: incidents}
+context: {mode: autonomous}
+triggers:
+  - {name: collision, type: threshold, channel: /wrench, field: wrench.force, reduce: norm, op: ">", value: 80,
+     category: collision, severity: critical}
+  - {name: takeover, type: equals, channel: /mode, field: data, value: teleop, category: takeover, severity: minor}
+ros2:
+  topics:
+    - {topic: /joint_states, max_rate_hz: 100}
+    - {topic: /wrench}
+    - {topic: /mode, qos: reliable}
