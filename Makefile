@@ -1,5 +1,5 @@
 # Common tasks. Run `make help`.
-.PHONY: help install test lint evals validate validate-quick demo cov
+.PHONY: help install test lint types security check evals validate validate-quick demo cov
 
 help:            ## list tasks
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/\t/'
@@ -15,6 +15,14 @@ cov:             ## unit tests with coverage
 
 lint:            ## ruff
 	ruff check src tests evals validation examples
+
+types:           ## mypy type check
+	mypy src/robot_blackbox
+
+security:        ## bandit code scan + pip-audit dependency audit
+	bandit -q -r src && pip-audit --skip-editable
+
+check: lint types test evals  ## everything fast that CI gates on
 
 evals:           ## labelled eval cases (~1 s), updates docs/EVALS.md
 	python evals/run.py

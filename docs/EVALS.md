@@ -1,6 +1,6 @@
 # Evals
 
-**33 of 35 eval cases pass** (2 known gaps documented below) on robot-blackbox 0.1.0. Run them with `python evals/run.py` (a few seconds). CI fails any pull request that breaks a passing case.
+**33 of 35 eval cases pass** (2 known gaps documented below) on robot-blackbox 0.1.1. Run them with `python evals/run.py` (a few seconds). CI fails any pull request that breaks a passing case.
 
 Evals are small, hand-labelled cases with a known right answer, run through the real `BlackBox`. They complement [VALIDATION.md](VALIDATION.md), which runs large physics simulations and stress tests. Cases live in [`evals/cases.py`](../evals/cases.py).
 

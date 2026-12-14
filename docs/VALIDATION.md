@@ -1,6 +1,6 @@
 # Validation report
 
-**27 of 27 acceptance checks pass.** Generated 2026-12-10T07:57:32+00:00 for robot-blackbox 0.1.0 on Python 3.13.18, 2 vCPUs, MuJoCo 4.1.0. Reproduce with `python validation/run_all.py`.
+**27 of 27 acceptance checks pass.** Generated 2026-12-14T07:23:11+00:00 for robot-blackbox 0.1.1 on Python 3.13.18, 2 vCPUs, MuJoCo 4.1.0. Reproduce with `python validation/run_all.py`.
 
 Everything below runs the real recorder: same `BlackBox`, triggers, writer thread and file format as on a robot. Ground truth in the simulations comes from the physics engine's contact solver and body state, never from the signals the recorder sees.
 
@@ -29,10 +29,10 @@ Everything below runs the real recorder: same `BlackBox`, triggers, writer threa
 | Reliability | Exceptions / lost messages with 8 logging threads | 0 | 0 | ✅ |
 | Files | MCAP recordings valid (CRCs, index, counts) | 100% | 100.0% | ✅ |
 | Files | Manifests valid against the JSON schema | 100% | 100.0% | ✅ |
-| Performance | log() p99.9 latency while saving incidents | <= 1 ms | 0.28 ms | ✅ |
-| Performance | log() p99.99 latency while saving incidents | <= 2 ms | 1.19 ms | ✅ |
+| Performance | log() p99.9 latency while saving incidents | <= 1 ms | 0.16 ms | ✅ |
+| Performance | log() p99.99 latency while saving incidents | <= 2 ms | 0.46 ms | ✅ |
 | Performance | Real memory vs max_memory_mb | <= 1.5x | 1.13x | ✅ |
-| Performance | Soak (30 simulated min): memory growth after warm-up | <= 10 MB | 0.0 MB | ✅ |
+| Performance | Soak (30 simulated min): memory growth after warm-up | <= 10 MB | 1.7 MB | ✅ |
 | Performance | Soak: every incident written and verified | yes | yes | ✅ |
 | Compatibility | Unit tests on Python 3.9, 3.10, 3.11, 3.12, 3.13 | 5 / 5 | 5 | ✅ |
 
@@ -79,9 +79,9 @@ Everything below runs the real recorder: same `BlackBox`, triggers, writer threa
 
 - **Disk full** during two incident writes: `log()` never raised, 2 write errors were counted, 0 temp folders were left, and the next incident was written normally once space returned.
 - **Hostile input:** 3,000 random messages (NaN, inf, 40-digit ints, raw bytes, emoji, NUL bytes, unknown objects, deep nesting, wrong field types for every trigger): 0 exceptions, 18 incidents written, all with reports, verify exit code 0.
-- **Threads:** 8 threads x 30,000 messages plus manual triggers from another thread: 0 exceptions, every message counted: yes, 7 incidents verified.
+- **Threads:** 8 threads x 30,000 messages plus manual triggers from another thread: 0 exceptions, every message counted: yes, 8 incidents verified.
 - **Files:** 382 of 382 recordings from the simulations re-read with CRC validation, summary and index present, per-channel counts equal to the manifest (1,709,038 messages). 382 of 382 manifests validate against the JSON schema.
-- **Python versions:** 3.9: 36 passed in 5.98s, 3.10: 36 passed in 5.89s, 3.11: 36 passed in 5.89s, 3.12: 36 passed in 5.32s, 3.13: 36 passed in 5.45s.
+- **Python versions:** 3.9: 66 passed in 6.23s, 3.10: 66 passed in 5.75s, 3.11: 66 passed in 5.96s, 3.12: 66 passed in 6.10s, 3.13: 66 passed in 6.44s.
 
 ## 4. Performance
 
@@ -93,9 +93,9 @@ Host: 2 vCPUs (cloud VM), Python 3.13.18. Numbers on a robot's own CPU will diff
 
 | | p50 | p99 | p99.9 | p99.99 | max | stalls > 2 ms / min |
 | --- | --- | --- | --- | --- | --- | --- |
-| before (first commit) | 9.5 µs | 47 µs | 5263 µs | 6.71 ms | 539 ms | 843 |
-| after validation fixes | 9.9 µs | 49 µs | 282 µs | 1.19 ms | 16 ms | 17 |
-| host noise (`json.dumps` only) | 7.0 µs | 20 µs | 69 µs | 0.22 ms | 14 ms | 4 |
+| before (first commit) | 6.5 µs | 25 µs | 370 µs | 5.30 ms | 288 ms | 507 |
+| after validation fixes | 6.8 µs | 24 µs | 162 µs | 0.46 ms | 30 ms | 2 |
+| host noise (`json.dumps` only) | 4.5 µs | 8 µs | 27 µs | 0.08 ms | 2 ms | 1 |
 
 The remaining rare stalls are Python itself (garbage collection and thread scheduling) on a small, shared VM. For hard real-time loops, call `log()` from a non-real-time thread, or run the recorder in its own process with `rbb pipe`.
 
@@ -103,20 +103,20 @@ The remaining rare stalls are Python itself (garbage collection and thread sched
 
 | Message | Channels | Rate per channel | Messages/s | p50 | p99 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| small (wrench, ~60 B) | 1 | 1000 Hz | 125,280 | 4.8 µs | 17.4 µs |
-| small (wrench, ~60 B) | 10 | 1000 Hz | 115,131 | 8.5 µs | 27.0 µs |
-| small (wrench, ~60 B) | 50 | 200 Hz | 104,930 | 8.6 µs | 26.2 µs |
-| medium (7-DoF JointState, ~200 B) | 1 | 1000 Hz | 62,718 | 14.7 µs | 37.3 µs |
-| medium (7-DoF JointState, ~200 B) | 10 | 1000 Hz | 82,895 | 11.2 µs | 33.4 µs |
-| medium (7-DoF JointState, ~200 B) | 50 | 200 Hz | 90,559 | 10.2 µs | 32.9 µs |
-| large (512-float array, ~3 KB) | 1 | 1000 Hz | 7,248 | 136.9 µs | 266.4 µs |
-| large (512-float array, ~3 KB) | 10 | 1000 Hz | 7,710 | 119.9 µs | 273.1 µs |
-| large (512-float array, ~3 KB) | 50 | 200 Hz | 6,893 | 143.7 µs | 265.7 µs |
+| small (wrench, ~60 B) | 1 | 1000 Hz | 201,947 | 4.0 µs | 21.2 µs |
+| small (wrench, ~60 B) | 10 | 1000 Hz | 225,267 | 4.0 µs | 8.7 µs |
+| small (wrench, ~60 B) | 50 | 200 Hz | 219,628 | 4.0 µs | 9.5 µs |
+| medium (7-DoF JointState, ~200 B) | 1 | 1000 Hz | 132,064 | 6.7 µs | 23.8 µs |
+| medium (7-DoF JointState, ~200 B) | 10 | 1000 Hz | 137,362 | 6.6 µs | 23.6 µs |
+| medium (7-DoF JointState, ~200 B) | 50 | 200 Hz | 138,887 | 6.6 µs | 20.3 µs |
+| large (512-float array, ~3 KB) | 1 | 1000 Hz | 11,601 | 81.0 µs | 130.0 µs |
+| large (512-float array, ~3 KB) | 10 | 1000 Hz | 11,989 | 79.6 µs | 121.7 µs |
+| large (512-float array, ~3 KB) | 50 | 200 Hz | 12,014 | 79.2 µs | 122.5 µs |
 
-**Memory cap** (10 ch x 1000 Hz JointState for 120 s, 60 s requested): `max_memory_mb=64` -> real process growth 72.2 MB (1.13x the cap). The buffer held 20.7 s instead of the 60 s requested and counted 993,280 messages dropped by the cap, which is recorded in each manifest.
+**Memory cap** (10 ch x 1000 Hz JointState for 120 s, 60 s requested): `max_memory_mb=64` -> real process growth 72.3 MB (1.13x the cap). The buffer held 20.7 s instead of the 60 s requested and counted 993,280 messages dropped by the cap, which is recorded in each manifest.
 Before the validation fixes: 125.4 MB real for the same 64 MB cap (1.96x).
 
-**Soak:** 30 simulated minutes, 7,200,000 messages, an incident every 60 s (91.0 s wall time). 30 of 30 incidents written, 0 write errors, chain verify exit code 0, memory growth after warm-up 0.0 MB.
+**Soak:** 30 simulated minutes, 7,200,000 messages, an incident every 60 s (63.6 s wall time). 30 of 30 incidents written, 0 write errors, chain verify exit code 0, memory growth after warm-up 1.7 MB.
 
 ![Soak memory](images/validation/soak.png)
 

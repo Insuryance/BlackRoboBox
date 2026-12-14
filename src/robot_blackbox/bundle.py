@@ -15,6 +15,7 @@ incident on the same robot (a hash chain), so edits and deletions are detectable
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 import time
@@ -265,8 +266,8 @@ def _fsync_dir_files(folder: Path) -> None:
                 os.fsync(fd)
             finally:
                 os.close(fd)
-        except OSError:
-            pass
+        except OSError as e:  # e.g. a filesystem without fsync; the data is still written, just not forced to disk
+            logging.getLogger("robot_blackbox").debug("fsync %s failed: %s", p, e)
 
 
 def _subprocess_ok() -> bool:
@@ -278,14 +279,15 @@ _REPORT_PROCS: List[Any] = []
 
 def _spawn_report(folder: Path) -> None:
     """Render reports in a low-priority child process so they never compete with the robot for the GIL."""
-    import subprocess
+    import subprocess  # nosec B404 - runs our own report module with a fixed argv, no shell
     import sys
 
     kw: Dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if os.name == "posix":
         kw["preexec_fn"] = lambda: os.nice(10)
     try:
-        _REPORT_PROCS.append(subprocess.Popen([sys.executable, "-m", "robot_blackbox.report", "--write", str(folder)], **kw))
+        _REPORT_PROCS.append(subprocess.Popen(  # nosec B603 - fixed argv: this interpreter, our module, our folder
+            [sys.executable, "-m", "robot_blackbox.report", "--write", str(folder)], **kw))
     except OSError:
         from .report import write_reports
 
@@ -299,8 +301,9 @@ def wait_for_reports(timeout: float = 60.0) -> None:
         p = _REPORT_PROCS.pop()
         try:
             p.wait(timeout=max(0.1, deadline - time.time()))
-        except Exception:
-            pass
+        except Exception as e:  # the evidence is already safe; only the report is late
+            logging.getLogger("robot_blackbox").warning(
+                "report still rendering after %.0f s (%s); regenerate it with `rbb report`", timeout, e)
 
 
 def find_partial(root: Path) -> List[Path]:

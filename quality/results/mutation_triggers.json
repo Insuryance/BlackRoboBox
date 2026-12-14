@@ -1,0 +1,247 @@
+{
+ "file": "src/robot_blackbox/triggers.py",
+ "sampled": 40,
+ "killed": 33,
+ "mutants": [
+  {
+   "line": 186,
+   "kind": "bin",
+   "killed": true,
+   "code": "return self._last_fired_ns is not None and t_ns - self._last_fired_ns < self.cooldown_ns"
+  },
+  {
+   "line": 310,
+   "kind": "bool",
+   "killed": true,
+   "code": "return isinstance(a, bool) and isinstance(b, bool) and a == b"
+  },
+  {
+   "line": 77,
+   "kind": "bool",
+   "killed": true,
+   "code": "if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):"
+  },
+  {
+   "line": 101,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if i == 0 and key == \"\":"
+  },
+  {
+   "line": 271,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if self.reduce != \"value\":"
+  },
+  {
+   "line": 304,
+   "kind": "bool",
+   "killed": true,
+   "code": "message=self.message or f\"{self.field or 'value'} became {raw!r}\")"
+  },
+  {
+   "line": 373,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._armed = False"
+  },
+  {
+   "line": 179,
+   "kind": "cmp",
+   "killed": false,
+   "code": "setattr(self, attr, None if attr == \"_since\" else False)"
+  },
+  {
+   "line": 343,
+   "kind": "bin",
+   "killed": false,
+   "code": "return self._fire(t_ns, field=self.field, value=round(hi - lo, 6),"
+  },
+  {
+   "line": 345,
+   "kind": "bin",
+   "killed": false,
+   "code": "message=self.message or f\"{self.field} changed by {hi - lo:.4g} \""
+  },
+  {
+   "line": 170,
+   "kind": "bin",
+   "killed": true,
+   "code": "self.cooldown_ns = int(cooldown * 1e9)"
+  },
+  {
+   "line": 234,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._in_excursion = False"
+  },
+  {
+   "line": 336,
+   "kind": "cmp",
+   "killed": false,
+   "code": "while self._hist and self._hist[0][0] < horizon:"
+  },
+  {
+   "line": 256,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._in_excursion = False"
+  },
+  {
+   "line": 392,
+   "kind": "not",
+   "killed": true,
+   "code": "if not res:"
+  },
+  {
+   "line": 83,
+   "kind": "bool",
+   "killed": true,
+   "code": "if isinstance(v, (str, int, float, bool)) or v is None:"
+  },
+  {
+   "line": 183,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._armed = True"
+  },
+  {
+   "line": 335,
+   "kind": "bin",
+   "killed": true,
+   "code": "horizon = t_ns - self.window_ns"
+  },
+  {
+   "line": 251,
+   "kind": "not",
+   "killed": true,
+   "code": "if not xs:"
+  },
+  {
+   "line": 259,
+   "kind": "bin",
+   "killed": false,
+   "code": "and t_ns - self._last_fired_ns >= self.repeat_ns):"
+  },
+  {
+   "line": 340,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if hi - lo <= self.max_change:"
+  },
+  {
+   "line": 368,
+   "kind": "not",
+   "killed": true,
+   "code": "if last_seen_ns is None or not self._armed:"
+  },
+  {
+   "line": 370,
+   "kind": "bin",
+   "killed": true,
+   "code": "gap = now_ns - last_seen_ns"
+  },
+  {
+   "line": 304,
+   "kind": "bool",
+   "killed": true,
+   "code": "message=self.message or f\"{self.field or 'value'} became {raw!r}\")"
+  },
+  {
+   "line": 331,
+   "kind": "not",
+   "killed": true,
+   "code": "if not xs:"
+  },
+  {
+   "line": 371,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if gap < self.timeout_ns:"
+  },
+  {
+   "line": 179,
+   "kind": "boolc",
+   "killed": true,
+   "code": "setattr(self, attr, None if attr == \"_since\" else False)"
+  },
+  {
+   "line": 375,
+   "kind": "bool",
+   "killed": true,
+   "code": "message=self.message or f\"no messages on {self.channel} for {gap / 1e9:.3g}s\")"
+  },
+  {
+   "line": 258,
+   "kind": "not",
+   "killed": true,
+   "code": "if self._in_excursion and not (self.repeat_ns and self._last_fired_ns is not None"
+  },
+  {
+   "line": 288,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._prev_match = False"
+  },
+  {
+   "line": 197,
+   "kind": "bool",
+   "killed": true,
+   "code": "message=kw.pop(\"message\", None) or self.message,"
+  },
+  {
+   "line": 231,
+   "kind": "bin",
+   "killed": true,
+   "code": "self.repeat_ns = int(repeat_every * 1e9) if repeat_every else None"
+  },
+  {
+   "line": 299,
+   "kind": "bool",
+   "killed": true,
+   "code": "fired = match and not self._prev_match"
+  },
+  {
+   "line": 186,
+   "kind": "bool",
+   "killed": true,
+   "code": "return self._last_fired_ns is not None and t_ns - self._last_fired_ns < self.cooldown_ns"
+  },
+  {
+   "line": 275,
+   "kind": "bool",
+   "killed": true,
+   "code": "message=self.message or f\"{label} = {v:.4g} {self.op} {self.value}\","
+  },
+  {
+   "line": 324,
+   "kind": "bin",
+   "killed": true,
+   "code": "self.window_ns = int(window * 1e9)"
+  },
+  {
+   "line": 301,
+   "kind": "not",
+   "killed": true,
+   "code": "if not fired or self._cooling(t_ns):"
+  },
+  {
+   "line": 358,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._armed = True"
+  },
+  {
+   "line": 441,
+   "kind": "cmp",
+   "killed": false,
+   "code": "f\"{ttype} triggers accept: {', '.join(k for k in allowed if k != 'type')}\")"
+  },
+  {
+   "line": 340,
+   "kind": "bin",
+   "killed": true,
+   "code": "if hi - lo <= self.max_change:"
+  }
+ ]
+}

@@ -1,0 +1,247 @@
+{
+ "file": "src/robot_blackbox/recorder.py",
+ "sampled": 40,
+ "killed": 26,
+ "mutants": [
+  {
+   "line": 252,
+   "kind": "boolc",
+   "killed": true,
+   "code": "def _maybe_finalize(self, now_ns: int, force: bool = False) -> None:"
+  },
+  {
+   "line": 358,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if deadline is not None and time.monotonic() > deadline:"
+  },
+  {
+   "line": 219,
+   "kind": "bool",
+   "killed": true,
+   "code": "if self._last_t_ns is not None and t_ns < self._last_t_ns - self.buffers.max_seconds * 1e9:"
+  },
+  {
+   "line": 344,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._maybe_finalize(self._last_t_ns or time.time_ns(), force=True)"
+  },
+  {
+   "line": 191,
+   "kind": "bool",
+   "killed": true,
+   "code": "fired = fired or ev"
+  },
+  {
+   "line": 222,
+   "kind": "bin",
+   "killed": false,
+   "code": "log.warning(\"clock jumped back %.1f s; clearing the buffer\", (self._last_t_ns - t_ns) / 1e9)"
+  },
+  {
+   "line": 355,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return True"
+  },
+  {
+   "line": 321,
+   "kind": "boolc",
+   "killed": true,
+   "code": "while True:"
+  },
+  {
+   "line": 45,
+   "kind": "bool",
+   "killed": true,
+   "code": "if isinstance(t, int) and t > 10**14:  # already nanoseconds"
+  },
+  {
+   "line": 361,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return True"
+  },
+  {
+   "line": 119,
+   "kind": "bin",
+   "killed": true,
+   "code": "self.pre_ns = int(pre_seconds * 1e9)"
+  },
+  {
+   "line": 229,
+   "kind": "bool",
+   "killed": true,
+   "code": "if self._last_t_ns is None or t_ns >= self._last_t_ns:"
+  },
+  {
+   "line": 115,
+   "kind": "bool",
+   "killed": true,
+   "code": "if pre_seconds < 0 or post_seconds < 0:"
+  },
+  {
+   "line": 254,
+   "kind": "bool",
+   "killed": true,
+   "code": "if p is None or (not force and now_ns < p[\"deadline_ns\"]):"
+  },
+  {
+   "line": 265,
+   "kind": "cmp",
+   "killed": true,
+   "code": "events.sort(key=lambda e: (e[\"time_ns\"] != primary.t_ns or e[\"name\"] != primary.name, e[\"time_ns\"]))"
+  },
+  {
+   "line": 317,
+   "kind": "bin",
+   "killed": true,
+   "code": "for old in bundles[: max(0, len(bundles) - self.keep_last)]:"
+  },
+  {
+   "line": 115,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if pre_seconds < 0 or post_seconds < 0:"
+  },
+  {
+   "line": 246,
+   "kind": "bin",
+   "killed": true,
+   "code": "\"deadline_ns\": ev.t_ns + self.post_ns,"
+  },
+  {
+   "line": 115,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if pre_seconds < 0 or post_seconds < 0:"
+  },
+  {
+   "line": 121,
+   "kind": "bin",
+   "killed": false,
+   "code": "self.buffers = BufferSet(pre_seconds + post_seconds + 1.0, int(max_memory_mb * 1024 * 1024))"
+  },
+  {
+   "line": 354,
+   "kind": "not",
+   "killed": true,
+   "code": "if not self._background:"
+  },
+  {
+   "line": 356,
+   "kind": "bin",
+   "killed": true,
+   "code": "deadline = None if timeout is None else time.monotonic() + timeout"
+  },
+  {
+   "line": 229,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if self._last_t_ns is None or t_ns >= self._last_t_ns:"
+  },
+  {
+   "line": 333,
+   "kind": "bool",
+   "killed": false,
+   "code": "if self._last_t_ns is None or self._last_wall_ns is None:"
+  },
+  {
+   "line": 359,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return False"
+  },
+  {
+   "line": 265,
+   "kind": "bool",
+   "killed": false,
+   "code": "events.sort(key=lambda e: (e[\"time_ns\"] != primary.t_ns or e[\"name\"] != primary.name, e[\"time_ns\"]))"
+  },
+  {
+   "line": 254,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if p is None or (not force and now_ns < p[\"deadline_ns\"]):"
+  },
+  {
+   "line": 219,
+   "kind": "bin",
+   "killed": true,
+   "code": "if self._last_t_ns is not None and t_ns < self._last_t_ns - self.buffers.max_seconds * 1e9:"
+  },
+  {
+   "line": 331,
+   "kind": "not",
+   "killed": false,
+   "code": "while not self._stop.wait(0.05):"
+  },
+  {
+   "line": 67,
+   "kind": "bool",
+   "killed": true,
+   "code": "if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):"
+  },
+  {
+   "line": 235,
+   "kind": "bool",
+   "killed": true,
+   "code": "buf = self.buffers.channels.get(trig.channel or \"\")"
+  },
+  {
+   "line": 370,
+   "kind": "boolc",
+   "killed": false,
+   "code": "self._closed = True"
+  },
+  {
+   "line": 61,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return json.dumps(data, separators=(\",\", \":\"), allow_nan=False, default=_default).encode()"
+  },
+  {
+   "line": 151,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._ticker = threading.Thread(target=self._tick_loop, name=\"rbb-ticker\", daemon=True)"
+  },
+  {
+   "line": 257,
+   "kind": "bin",
+   "killed": true,
+   "code": "start = p[\"trigger_ns\"] - self.pre_ns"
+  },
+  {
+   "line": 112,
+   "kind": "boolc",
+   "killed": false,
+   "code": "auto_tick: bool = True,"
+  },
+  {
+   "line": 121,
+   "kind": "bin",
+   "killed": false,
+   "code": "self.buffers = BufferSet(pre_seconds + post_seconds + 1.0, int(max_memory_mb * 1024 * 1024))"
+  },
+  {
+   "line": 148,
+   "kind": "boolc",
+   "killed": true,
+   "code": "self._writer_thread = threading.Thread(target=self._writer_loop, name=\"rbb-writer\", daemon=True)"
+  },
+  {
+   "line": 335,
+   "kind": "bin",
+   "killed": false,
+   "code": "now = self._last_t_ns + (time.monotonic_ns() - self._last_wall_ns)"
+  },
+  {
+   "line": 121,
+   "kind": "bin",
+   "killed": true,
+   "code": "self.buffers = BufferSet(pre_seconds + post_seconds + 1.0, int(max_memory_mb * 1024 * 1024))"
+  }
+ ]
+}

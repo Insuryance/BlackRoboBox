@@ -153,3 +153,53 @@ def test_explicit_t_ns_and_wait_until_written(tmp_path):
     assert bb.wait_until_written(timeout=30)
     assert len(bb.incidents) == 1
     bb.close()
+
+
+def test_log_returns_the_event_and_reads_int_seconds(tmp_path):
+    bb = make_bb(tmp_path)
+    bb.add_trigger(Threshold("a", "/x", field="v", op=">", value=1))
+    bb.add_trigger(Threshold("b", "/x", field="v", op=">", value=2))
+    assert bb.log("/x", {"v": 0}, t=5) is None
+    ev = bb.log("/x", {"v": 3}, t=6)          # both fire; the first one is returned
+    assert ev is not None and ev.name == "a" and ev.t_ns == 6_000_000_000  # int 6 means 6 seconds
+    bb.close()
+
+
+def test_rejects_negative_windows(tmp_path):
+    import pytest
+
+    with pytest.raises(ValueError):
+        make_bb(tmp_path, pre_seconds=-1, post_seconds=1)
+    with pytest.raises(ValueError):
+        make_bb(tmp_path, pre_seconds=1, post_seconds=-1)
+
+
+def test_primary_event_is_listed_first_even_if_a_late_message_is_older(tmp_path):
+    bb = make_bb(tmp_path)
+    bb.add_trigger(Threshold("first", "/a", field="v", op=">", value=1))
+    bb.add_trigger(Threshold("late", "/b", field="v", op=">", value=1))
+    for i in range(300):
+        bb.log("/a", {"v": 0}, t=T0 + i / 100)
+    bb.log("/a", {"v": 5}, t=T0 + 3.0)
+    bb.log("/b", {"v": 5}, t=T0 + 2.95)       # arrives later but is stamped earlier
+    bb.close()
+    names = [e["name"] for e in load_manifest(bb.incidents[0])["events"]]
+    assert names == ["first", "late"]
+
+
+def test_wait_until_written_times_out(tmp_path):
+    import threading
+
+    bb = make_bb(tmp_path, background=True)
+    gate = threading.Event()
+    real = bb._write
+    bb._write = lambda inc: (gate.wait(5), real(inc))
+    for i in range(300):
+        bb.log("/x", {"v": i}, t=T0 + i / 100)
+    bb.trigger("t", t=T0 + 2.99)
+    bb.tick(T0 + 10)
+    assert bb.wait_until_written(timeout=0.2) is False
+    gate.set()
+    assert bb.wait_until_written(timeout=10) is True
+    bb.close()
+    assert make_bb(tmp_path / "fg").wait_until_written() is True  # foreground recorders are always written

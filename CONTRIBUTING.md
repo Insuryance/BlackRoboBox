@@ -7,12 +7,12 @@ Thanks for helping robots get a flight recorder. This page gets you from clone t
 ```bash
 git clone https://github.com/Insuryance/BlackRoboBox && cd BlackRoboBox
 pip install -e ".[dev]"        # add ,validation for the MuJoCo simulations
-make test                      # 36 unit tests, ~5 s
-make evals                     # 35 labelled eval cases, ~1 s
+make test                      # unit tests, ~5 s
+make evals                     # labelled eval cases, ~1 s
 rbb demo --open                # see what the product does
 ```
 
-No `make`? Every target in the `Makefile` is a one-line command you can copy. `pre-commit install` runs ruff on every commit.
+`make check` runs everything fast that CI gates on (lint, types, tests, evals). No `make`? Every target in the `Makefile` is a one-line command you can copy. `pre-commit install` runs ruff on every commit.
 
 ## Repository map
 
@@ -30,6 +30,7 @@ No `make`? Every target in the `Makefile` is a one-line command you can copy. `p
 | `schema/` | the open incident schema (JSON Schema) | schema changes (open an issue first) |
 | `evals/` | labelled cases with known right answers | **every** behaviour change |
 | `validation/` | MuJoCo simulations, fuzzing, crash injection, benchmarks | performance or detection changes |
+| `quality/` | quality scorecard and mutation testing | checking how well the tests pin behaviour |
 | `examples/` | runnable integrations | showing a new robot stack |
 
 ## How changes are checked
@@ -38,9 +39,13 @@ No `make`? Every target in the `Makefile` is a one-line command you can copy. `p
 | --- | --- | --- | --- |
 | Unit tests + coverage | `make cov` | every push, Linux/macOS/Windows, Python 3.9 to 3.13 | a test fails or coverage drops below 85% |
 | Lint | `make lint` | every push | ruff finds an issue |
+| Types, security, packaging | `make types security` | every push (quality job) | mypy errors, a bandit finding, a vulnerable dependency, a broken build, or the clean-install demo fails |
 | Evals | `make evals` | every push | a passing case starts failing |
 | Validation (quick) | `make validate-quick` | every push | a correctness gate fails (timing gates are skipped on shared runners) |
 | Validation (full) | `make validate` | before a release | any of the 27 acceptance checks fails |
+| Quality scorecard | `python quality/run.py [--mutation]` | before a release | writes docs/QUALITY.md (mutation testing takes ~30 min) |
+
+A useful habit: after changing a module, run `python quality/mutate.py . src/robot_blackbox/<module>.py` and add tests for meaningful survivors.
 
 **Add an eval case for every behaviour you change or bug you fix** (see [docs/EVALS.md](docs/EVALS.md#adding-a-case)). If you find a weakness you can't fix, add it as `known_gap=True`. That's a valuable contribution by itself.
 
@@ -52,7 +57,7 @@ Each item is sized to be one PR. Comment on (or open) an issue before starting a
 
 1. **Adapters for more stacks.** A `examples/lerobot_record.py` that wraps a real LeRobot control loop; a MAVLink/PX4 bridge (`pymavlink` into `rbb pipe`); an Isaac Sim extension. Copy the shape of `examples/learned_policy_loop.py`.
 2. **`rbb stats` filters.** `--since/--until`, `--robot`, and a `--format markdown` output for pasting into weekly reports.
-3. **Report polish.** Show each charted signal's value at the trigger; link the timeline rows to the charts; a print stylesheet.
+3. **Report polish.** Split `render_html` (the least maintainable function per [docs/QUALITY.md](docs/QUALITY.md)) into a small template plus helpers; then show each charted signal's value at the trigger, link the timeline rows to the charts, and add a print stylesheet.
 4. **Type checking.** The package ships `py.typed`; add `mypy --strict` to CI and fix what it finds, one module per PR.
 5. **Docs.** A generated API reference (mkdocs plus mkdocstrings) and a "recipes" page (fall detection, takeover logging, policy-version comparisons).
 

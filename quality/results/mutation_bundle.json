@@ -1,0 +1,211 @@
+{
+ "file": "src/robot_blackbox/bundle.py",
+ "sampled": 34,
+ "killed": 23,
+ "mutants": [
+  {
+   "line": 350,
+   "kind": "not",
+   "killed": true,
+   "code": "if not root.exists():"
+  },
+  {
+   "line": 249,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if make_reports == \"inline\" or make_reports is True and not _subprocess_ok():"
+  },
+  {
+   "line": 141,
+   "kind": "boolc",
+   "killed": true,
+   "code": "out_dir.mkdir(parents=True, exist_ok=True)"
+  },
+  {
+   "line": 96,
+   "kind": "bin",
+   "killed": true,
+   "code": "tmp = out_dir / (CHAIN_FILE + \".tmp\")"
+  },
+  {
+   "line": 299,
+   "kind": "bin",
+   "killed": true,
+   "code": "deadline = time.time() + timeout"
+  },
+  {
+   "line": 240,
+   "kind": "boolc",
+   "killed": false,
+   "code": "(folder / MANIFEST).write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding=\"utf-8\")"
+  },
+  {
+   "line": 316,
+   "kind": "bool",
+   "killed": true,
+   "code": "who = robot.get(\"id\") or \"robot\""
+  },
+  {
+   "line": 73,
+   "kind": "not",
+   "killed": true,
+   "code": "if not final.exists() and tmp.exists() and (tmp / MANIFEST).exists():"
+  },
+  {
+   "line": 249,
+   "kind": "not",
+   "killed": true,
+   "code": "if make_reports == \"inline\" or make_reports is True and not _subprocess_ok():"
+  },
+  {
+   "line": 303,
+   "kind": "bin",
+   "killed": false,
+   "code": "p.wait(timeout=max(0.1, deadline - time.time()))"
+  },
+  {
+   "line": 120,
+   "kind": "boolc",
+   "killed": false,
+   "code": "make_reports: Any = True, compression: str = \"zstd\") -> Path:"
+  },
+  {
+   "line": 157,
+   "kind": "bin",
+   "killed": false,
+   "code": "writer = Writer(f, compression=comp, chunk_size=256 * 1024)"
+  },
+  {
+   "line": 73,
+   "kind": "bool",
+   "killed": true,
+   "code": "if not final.exists() and tmp.exists() and (tmp / MANIFEST).exists():"
+  },
+  {
+   "line": 233,
+   "kind": "bin",
+   "killed": true,
+   "code": "\"sequence\": chain[\"sequence\"] + 1,"
+  },
+  {
+   "line": 352,
+   "kind": "not",
+   "killed": true,
+   "code": "return sorted((p for p in root.iterdir() if not p.name.startswith(\".\") and (p / MANIFEST).exists()),"
+  },
+  {
+   "line": 175,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if count % 64 == 0:"
+  },
+  {
+   "line": 352,
+   "kind": "bool",
+   "killed": true,
+   "code": "return sorted((p for p in root.iterdir() if not p.name.startswith(\".\") and (p / MANIFEST).exists()),"
+  },
+  {
+   "line": 249,
+   "kind": "bool",
+   "killed": true,
+   "code": "if make_reports == \"inline\" or make_reports is True and not _subprocess_ok():"
+  },
+  {
+   "line": 49,
+   "kind": "bool",
+   "killed": true,
+   "code": "safe = \"\".join(c if c.isalnum() or c in \"-_\" else \"-\" for c in name)[:40]"
+  },
+  {
+   "line": 336,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if channel.message_encoding == \"json\":"
+  },
+  {
+   "line": 319,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if primary[\"name\"].replace(\"_\", \" \").lower() != what.lower():"
+  },
+  {
+   "line": 141,
+   "kind": "boolc",
+   "killed": true,
+   "code": "out_dir.mkdir(parents=True, exist_ok=True)"
+  },
+  {
+   "line": 129,
+   "kind": "boolc",
+   "killed": false,
+   "code": "shutil.rmtree(tmp, ignore_errors=True)"
+  },
+  {
+   "line": 148,
+   "kind": "boolc",
+   "killed": false,
+   "code": "folder.mkdir(parents=True, exist_ok=False)"
+  },
+  {
+   "line": 242,
+   "kind": "bin",
+   "killed": true,
+   "code": "head = {\"sequence\": chain[\"sequence\"] + 1, \"last_manifest_sha256\": manifest_digest(manifest)}"
+  },
+  {
+   "line": 286,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if os.name == \"posix\":"
+  },
+  {
+   "line": 148,
+   "kind": "boolc",
+   "killed": false,
+   "code": "folder.mkdir(parents=True, exist_ok=False)"
+  },
+  {
+   "line": 335,
+   "kind": "boolc",
+   "killed": true,
+   "code": "for _schema, channel, message in reader.iter_messages(log_time_order=True):"
+  },
+  {
+   "line": 249,
+   "kind": "bool",
+   "killed": true,
+   "code": "if make_reports == \"inline\" or make_reports is True and not _subprocess_ok():"
+  },
+  {
+   "line": 137,
+   "kind": "boolc",
+   "killed": false,
+   "code": "make_reports: Any = True,"
+  },
+  {
+   "line": 169,
+   "kind": "cmp",
+   "killed": true,
+   "code": "schema_id=schema_id if enc == \"json\" else 0)"
+  },
+  {
+   "line": 249,
+   "kind": "boolc",
+   "killed": true,
+   "code": "if make_reports == \"inline\" or make_reports is True and not _subprocess_ok():"
+  },
+  {
+   "line": 90,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if seq > chain[\"sequence\"]:"
+  },
+  {
+   "line": 236,
+   "kind": "bool",
+   "killed": true,
+   "code": "\"recorder\": {\"name\": \"robot-blackbox\", \"version\": __version__, **(inc.recorder_stats or {})},"
+  }
+ ]
+}

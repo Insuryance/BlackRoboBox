@@ -93,3 +93,74 @@ def test_stats_groups_and_rates(tmp_path, capsys):
     assert rows["v3.2"]["per_1000_h"] == 10.0
     assert cli(["stats", str(tmp_path / "v3.1"), str(tmp_path / "v3.2"), "--by", "policy_version", "--format", "csv"]) == 0
     assert "policy_version,incidents" in capsys.readouterr().out
+
+
+def test_config_mistakes_give_clear_errors(tmp_path, capsys):
+    cases = {
+        "robot: [1, 2]\n": "'robot' must be a mapping",
+        "robots: {}\n": "did you mean 'robot'",
+        "buffer: {pre_seconds: -3}\n": "buffer.pre_seconds must be a non-negative number",
+        "triggers: {name: x}\n": "'triggers' must be a list",
+        "triggers:\n  - {name: x, type: thresold, channel: /a}\n": "did you mean 'threshold'",
+        "triggers:\n  - {name: x, channel: /a, field: f, op: '>', value: 1, colur: red}\n": "unknown option 'colur'",
+        "triggers:\n  - {name: x, channel: /a, field: f, op: '>'}\n": "missing 1 required positional argument: 'value'",
+    }
+    for text, expected in cases.items():
+        cfg = tmp_path / "bb.yaml"
+        cfg.write_text(text, encoding="utf-8")
+        assert cli(["pipe", "--config", str(cfg)]) == 2, text
+        err = capsys.readouterr().err
+        assert expected in err, (text, err)
+        assert "Traceback" not in err
+
+
+def test_pipe_skips_bad_lines_and_keeps_recording(tmp_path, monkeypatch, capsys):
+    import io
+
+    cfg = tmp_path / "bb.yaml"
+    cfg.write_text("buffer: {pre_seconds: 1, post_seconds: 0.2}\n"
+                   "triggers:\n  - {name: hot, channel: /m, field: t, op: '>', value: 90}\n", encoding="utf-8")
+    good = [json.dumps({"channel": "/m", "t": T0 + i / 10, "data": {"t": 60 + i}}) for i in range(40)]
+    junk = ['{"oops": 1}', "not json", '{"channel": "/m", "t": "abc"}', "[1, 2]", '{"channel": "/m", "t": true}']
+    lines = good[:20] + junk + good[20:]
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines) + "\n"))
+    assert cli(["pipe", "--config", str(cfg), "--out", str(tmp_path / "o")]) == 0
+    err = capsys.readouterr().err
+    assert "read 40 messages (5 skipped)" in err
+    assert len(find_bundles(tmp_path / "o")) == 1
+
+
+def test_missing_incident_is_a_clean_error(tmp_path, capsys):
+    import pytest as _pytest
+
+    with _pytest.raises(SystemExit) as e:
+        cli(["show", "nope", "--dir", str(tmp_path)])
+    assert "no incident bundle found" in str(e.value)
+
+
+def test_stats_formats_and_edge_cases(tmp_path, capsys):
+    import pytest as _pytest
+
+    from robot_blackbox.stats import group, load_all, parse_hours, to_csv, to_table
+
+    assert to_table([]) == "no incidents" and to_csv([]) == ""
+    assert parse_hours(None) is None and parse_hours("1200") == {"*": 1200.0}
+    assert parse_hours("v1=10, v2=20") == {"v1": 10.0, "v2": 20.0}
+    with _pytest.raises(ValueError):
+        group([], "colour")
+    ms = [{"category": "collision", "severity": "critical", "robot": {"id": "a"}, "occurred_at": "2026-12-01T00:00:00Z"},
+          {"category": "fall", "severity": "major", "robot": {"id": "a"}, "occurred_at": "2026-12-02T00:00:00Z"},
+          {"category": "fall", "severity": "major", "robot": {}, "occurred_at": "2026-12-02T01:00:00Z"}]
+    rows = group(ms, "robot", parse_hours("500"))
+    assert [(r["robot"], r["incidents"], r["per_1000_h"]) for r in rows] == [("a", 2, 4.0), ("(unset)", 1, 2.0)]
+    by_day = group(ms, "day")
+    assert [(r["day"], r["incidents"]) for r in by_day] == [("2026-12-02", 2), ("2026-12-01", 1)]
+    table = to_table(rows)
+    assert table.splitlines()[0].split()[:3] == ["robot", "incidents", "critical"] and "(unset)" in table
+    assert load_all([tmp_path / "missing"]) == []
+    (tmp_path / "broken").mkdir()
+    (tmp_path / "broken" / "x").mkdir()
+    (tmp_path / "broken" / "x" / "incident.json").write_text("{bad", encoding="utf-8")
+    assert load_all([tmp_path / "broken"]) == []
+    assert cli(["stats", str(tmp_path / "missing"), "--format", "json"]) == 0
+    assert capsys.readouterr().out.strip() == "[]"

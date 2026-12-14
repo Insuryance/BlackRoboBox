@@ -1,0 +1,247 @@
+{
+ "file": "src/robot_blackbox/buffer.py",
+ "sampled": 40,
+ "killed": 21,
+ "mutants": [
+  {
+   "line": 61,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if self._open and t < self._open[-1][0]:"
+  },
+  {
+   "line": 91,
+   "kind": "bin",
+   "killed": true,
+   "code": "horizon = self.last_t_ns - int(self.max_seconds * 1e9)"
+  },
+  {
+   "line": 91,
+   "kind": "bin",
+   "killed": true,
+   "code": "horizon = self.last_t_ns - int(self.max_seconds * 1e9)"
+  },
+  {
+   "line": 94,
+   "kind": "cmp",
+   "killed": false,
+   "code": "while self._sealed and self.bytes > self.max_bytes:"
+  },
+  {
+   "line": 164,
+   "kind": "bin",
+   "killed": false,
+   "code": "ordered = all(segments[i][-1][0] <= segments[i + 1][0][0] for i in range(len(segments) - 1) if segme"
+  },
+  {
+   "line": 70,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if len(self._open) >= SEGMENT or t - self._open[0][0] > self.max_seconds * 2.5e8:"
+  },
+  {
+   "line": 135,
+   "kind": "bin",
+   "killed": true,
+   "code": "return self._sealed_bytes + self._open_bytes"
+  },
+  {
+   "line": 67,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if self.last_t_ns is None or t > self.last_t_ns:"
+  },
+  {
+   "line": 144,
+   "kind": "bool",
+   "killed": false,
+   "code": "if first is None or self.last_t_ns is None:"
+  },
+  {
+   "line": 102,
+   "kind": "bool",
+   "killed": false,
+   "code": "if budget - c < 0 and keep:"
+  },
+  {
+   "line": 102,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if budget - c < 0 and keep:"
+  },
+  {
+   "line": 102,
+   "kind": "bin",
+   "killed": true,
+   "code": "if budget - c < 0 and keep:"
+  },
+  {
+   "line": 96,
+   "kind": "bool",
+   "killed": false,
+   "code": "if not self._sealed and self._open_bytes > self.max_bytes and len(self._open) > 1:"
+  },
+  {
+   "line": 36,
+   "kind": "bin",
+   "killed": true,
+   "code": "return len(rec[1]) + RECORD_OVERHEAD"
+  },
+  {
+   "line": 164,
+   "kind": "bin",
+   "killed": true,
+   "code": "ordered = all(segments[i][-1][0] <= segments[i + 1][0][0] for i in range(len(segments) - 1) if segme"
+  },
+  {
+   "line": 146,
+   "kind": "bin",
+   "killed": true,
+   "code": "return (self.last_t_ns - first) / 1e9"
+  },
+  {
+   "line": 169,
+   "kind": "bool",
+   "killed": false,
+   "code": "if not seg or seg[-1][0] < start_ns:"
+  },
+  {
+   "line": 96,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if not self._sealed and self._open_bytes > self.max_bytes and len(self._open) > 1:"
+  },
+  {
+   "line": 96,
+   "kind": "cmp",
+   "killed": false,
+   "code": "if not self._sealed and self._open_bytes > self.max_bytes and len(self._open) > 1:"
+  },
+  {
+   "line": 164,
+   "kind": "cmp",
+   "killed": false,
+   "code": "ordered = all(segments[i][-1][0] <= segments[i + 1][0][0] for i in range(len(segments) - 1) if segme"
+  },
+  {
+   "line": 164,
+   "kind": "bool",
+   "killed": false,
+   "code": "ordered = all(segments[i][-1][0] <= segments[i + 1][0][0] for i in range(len(segments) - 1) if segme"
+  },
+  {
+   "line": 92,
+   "kind": "cmp",
+   "killed": false,
+   "code": "while self._sealed and self._sealed[0][3] < horizon:"
+  },
+  {
+   "line": 165,
+   "kind": "not",
+   "killed": true,
+   "code": "if not ordered:"
+  },
+  {
+   "line": 169,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if not seg or seg[-1][0] < start_ns:"
+  },
+  {
+   "line": 70,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if len(self._open) >= SEGMENT or t - self._open[0][0] > self.max_seconds * 2.5e8:"
+  },
+  {
+   "line": 169,
+   "kind": "not",
+   "killed": true,
+   "code": "if not seg or seg[-1][0] < start_ns:"
+  },
+  {
+   "line": 94,
+   "kind": "bool",
+   "killed": true,
+   "code": "while self._sealed and self.bytes > self.max_bytes:"
+  },
+  {
+   "line": 174,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if start_ns <= r[0] <= end_ns:"
+  },
+  {
+   "line": 174,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if start_ns <= r[0] <= end_ns:"
+  },
+  {
+   "line": 70,
+   "kind": "bin",
+   "killed": false,
+   "code": "if len(self._open) >= SEGMENT or t - self._open[0][0] > self.max_seconds * 2.5e8:"
+  },
+  {
+   "line": 195,
+   "kind": "bin",
+   "killed": false,
+   "code": "n = max(1, len(self.channels) + extra)"
+  },
+  {
+   "line": 61,
+   "kind": "bool",
+   "killed": true,
+   "code": "if self._open and t < self._open[-1][0]:"
+  },
+  {
+   "line": 171,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if seg[0][0] > end_ns:"
+  },
+  {
+   "line": 196,
+   "kind": "bin",
+   "killed": false,
+   "code": "return max(64 * 1024, self.max_bytes_total // n)"
+  },
+  {
+   "line": 164,
+   "kind": "bin",
+   "killed": true,
+   "code": "ordered = all(segments[i][-1][0] <= segments[i + 1][0][0] for i in range(len(segments) - 1) if segme"
+  },
+  {
+   "line": 106,
+   "kind": "bin",
+   "killed": true,
+   "code": "self.dropped_messages += len(self._open) - len(keep)"
+  },
+  {
+   "line": 92,
+   "kind": "bool",
+   "killed": true,
+   "code": "while self._sealed and self._sealed[0][3] < horizon:"
+  },
+  {
+   "line": 70,
+   "kind": "bin",
+   "killed": false,
+   "code": "if len(self._open) >= SEGMENT or t - self._open[0][0] > self.max_seconds * 2.5e8:"
+  },
+  {
+   "line": 70,
+   "kind": "bool",
+   "killed": true,
+   "code": "if len(self._open) >= SEGMENT or t - self._open[0][0] > self.max_seconds * 2.5e8:"
+  },
+  {
+   "line": 67,
+   "kind": "bool",
+   "killed": true,
+   "code": "if self.last_t_ns is None or t > self.last_t_ns:"
+  }
+ ]
+}

@@ -24,7 +24,7 @@ ESTOP_DELAY = 0.14  # safety PLC trips the e-stop
 
 
 def run_demo(out_dir: Path = Path("incidents"), seed: int = 7, sign: bool = True) -> Optional[Path]:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec B311 - simulated sensor noise, not security
     out_dir = Path(out_dir)
     key_path = out_dir / ".keys" / "demo-robot.pem"
     if sign and not key_path.exists():

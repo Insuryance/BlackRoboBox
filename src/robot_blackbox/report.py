@@ -79,9 +79,9 @@ def _roughness(vs: List[float]) -> float:
 def _baseline_windows(ts: List[float], vs: List[float]) -> Tuple[float, List[float], List[float]]:
     """Look at the baseline in RECENT_S-long windows, like the recent window.
 
-    Returns ``(drift, plain_stds, detrended_stds)``: the RMS change between
-    non-overlapping window means (how much a 2 s average wanders on its own),
-    and the spread inside every 2 s window, around its mean and around its trend.
+    Returns ``(drift, plain_stds, rough_stds)``: the RMS change between non-overlapping
+    window means (how much a 2 s average wanders on its own), the standard deviation of
+    every 2 s window, and the roughness (median sample-to-sample change) of every window.
     """
     pts = [(t, v) for t, v in zip(ts, vs) if t < -RECENT_S]
     if len(pts) < 20:
@@ -129,76 +129,104 @@ def _outside(x: float, normal: List[float]) -> float:
     return 1.0
 
 
-def leading_indicators(series: Series, top: int = 6, trigger: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-    """Fields whose last ~2 s before the trigger differ most from their earlier baseline.
+Indicator = Dict[str, Any]
+"""One leading indicator: channel, field, baseline, recent, change, kind, spread_ratio, score, onset_s."""
 
-    Two kinds of change are scored and the larger one wins:
+MIN_SCORE = 3.0          # a change must score at least this to be reported
+RELATIVE_FLOOR = 0.1     # ...and be at least this fraction of the strongest change
 
-    * ``level``: the mean moved (a z-score against the baseline spread).
-    * ``spread``: the signal swings wider (or goes quiet) around its baseline mean.
-      This catches oscillating signals such as joint effort on a moving arm,
-      where friction or a load raises the amplitude rather than the average.
+
+def leading_indicators(series: Series, top: int = 6, trigger: Optional[Dict[str, Any]] = None) -> List[Indicator]:
+    """Fields whose last ``RECENT_S`` seconds before the trigger differ most from their baseline.
+
+    Each field gets a *level* score (did its average move?) and a *spread* score (does it swing
+    wider or go quiet?), see :func:`score_field`. Pass the manifest's ``trigger`` to drop the
+    trigger signal's own jump at the trigger moment, which is the event, not a clue.
     """
-    out = []
+    found: List[Indicator] = []
     for ch, fields in series.items():
         for name, (ts, vs) in fields.items():
-            base = [v for t, v in zip(ts, vs) if t < -RECENT_S]
-            recent = [v for t, v in zip(ts, vs) if -RECENT_S <= t <= 0]
-            if len(base) < 10 or len(recent) < 3:
-                continue
-            mb, sb = _mean_std(base)
-            mr, _ = _mean_std(recent)
-            sr = _roughness(recent)
-            delta = mr - mb
-            scale = sb + 1e-3 * abs(mb) + 1e-9
-            drift, plain, detr = _baseline_windows(ts, vs)
-            # signals that wander on their own (temperatures, battery, slow drifts) are judged
-            # against how much their 2 s average normally moves, not just their sample noise
-            z_level = abs(delta) / max(scale, 1.5 * drift)
-            # ...or the recent average sits clearly outside every normal 2 s window average
-            means_b = _window_means(ts, vs)
-            if len(means_b) >= 3:
-                hi_m, lo_m = max(means_b), min(means_b)
-                outside = mr - hi_m if mr > hi_m else (lo_m - mr if mr < lo_m else 0.0)
-                spread_m = (hi_m - lo_m) + scale
-                z_level = max(z_level, 3.0 * outside / spread_m)
-            # spread: the last 2 s must swing wider (or quieter) than EVERY normal 2 s window,
-            # both around its mean and around its trend, so ramps and oscillation phase don't count
-            z_spread, ratio, rough_change = 0.0, 1.0, False
-            if plain and len(recent) >= 8 and max(plain) > 1e-12:
-                _, sr_plain = _mean_std(recent)
-                r = _outside(sr_plain, plain)
-                if r > 1.0:
-                    z_spread = 3.0 * (r - 1.0)
-                    ratio = r if sr_plain > max(plain) else 1.0 / r
-                # roughness (sample-to-sample change) tells an oscillation that changed amplitude
-                # apart from a step or ramp, which also widen the spread but are level changes
-                rough_change = bool(detr) and max(detr) > 1e-12 and _outside(sr, detr) > 1.25
-            kind = "spread" if (z_spread > z_level and rough_change) else "level"
-            score = min(max(z_level, z_spread), 999.0)
-            if score < 3:
-                continue
-            onset = None
-            for t, v in zip(ts, vs):
-                if -LOOKBACK_S <= t <= 0 and abs(v - mb) > 3 * scale:
-                    onset = t
-                    break
-            out.append({
-                "channel": ch, "field": name, "baseline": mb, "recent": mr,
-                "change": delta, "kind": kind, "spread_ratio": ratio,
-                "score": score, "onset_s": onset,
-            })
+            d = score_field(ts, vs)
+            if d is not None:
+                found.append({"channel": ch, "field": name, **d})
     if trigger:
-        # the trigger's own signal jumping at the trigger moment is the event, not a clue
-        tch, tf = trigger.get("channel"), trigger.get("field")
-        out = [d for d in out if not (d["channel"] == tch and (not tf or d["field"] == tf or d["field"].startswith(tf))
-                                      and (d["onset_s"] is None or d["onset_s"] > -0.1))]
-    out.sort(key=lambda d: d["score"], reverse=True)
-    if out:
+        found = [d for d in found if not _is_trigger_itself(d, trigger)]
+    found.sort(key=lambda d: float(d["score"]), reverse=True)
+    if found:
         # a clue far weaker than the strongest one is usually background drift, not a cause
-        floor = 0.1 * out[0]["score"]
-        out = [d for d in out if d["score"] >= floor]
-    return out[:top]
+        floor = RELATIVE_FLOOR * float(found[0]["score"])
+        found = [d for d in found if float(d["score"]) >= floor]
+    return found[:top]
+
+
+def score_field(ts: List[float], vs: List[float]) -> Optional[Indicator]:
+    """Score one signal (times relative to the trigger, in seconds). ``None`` if it barely changed."""
+    base = [v for t, v in zip(ts, vs) if t < -RECENT_S]
+    recent = [v for t, v in zip(ts, vs) if -RECENT_S <= t <= 0]
+    if len(base) < 10 or len(recent) < 3:
+        return None
+    mb, sb = _mean_std(base)
+    mr, sr_plain = _mean_std(recent)
+    scale = sb + 1e-3 * abs(mb) + 1e-9
+    drift, plain_stds, rough_stds = _baseline_windows(ts, vs)
+    z_level = _level_score(mr - mb, mr, scale, drift, _window_means(ts, vs))
+    z_spread, ratio, shape_changed = _spread_score(recent, sr_plain, plain_stds, rough_stds)
+    score = min(max(z_level, z_spread), 999.0)
+    if score < MIN_SCORE:
+        return None
+    return {
+        "baseline": mb, "recent": mr, "change": mr - mb,
+        # a step or ramp widens the spread too; call it "spread" only if the oscillation itself changed
+        "kind": "spread" if (z_spread > z_level and shape_changed) else "level",
+        "spread_ratio": ratio, "score": score, "onset_s": _onset_time(ts, vs, mb, scale),
+    }
+
+
+def _level_score(delta: float, recent_mean: float, scale: float, drift: float, window_means: List[float]) -> float:
+    """How far the average moved, in units the signal's own behaviour makes meaningful.
+
+    Signals that wander on their own (temperatures, batteries) are judged against how much their
+    2 s average normally moves (``drift``), not just their sample noise. A move also counts if the
+    recent average sits clearly outside every normal 2 s window average.
+    """
+    z = abs(delta) / max(scale, 1.5 * drift)
+    if len(window_means) >= 3:
+        hi, lo = max(window_means), min(window_means)
+        outside = recent_mean - hi if recent_mean > hi else (lo - recent_mean if recent_mean < lo else 0.0)
+        z = max(z, 3.0 * outside / ((hi - lo) + scale))
+    return z
+
+
+def _spread_score(recent: List[float], recent_std: float, plain_stds: List[float],
+                  rough_stds: List[float]) -> Tuple[float, float, bool]:
+    """Did the signal swing wider (or go quieter) than in EVERY normal 2 s window?
+
+    Returns ``(z_spread, ratio, shape_changed)``. ``shape_changed`` uses roughness (sample-to-sample
+    change), which tells an oscillation that changed amplitude apart from a step or ramp.
+    """
+    if not plain_stds or len(recent) < 8 or max(plain_stds) <= 1e-12:
+        return 0.0, 1.0, False
+    z, ratio = 0.0, 1.0
+    r = _outside(recent_std, plain_stds)
+    if r > 1.0:
+        z = 3.0 * (r - 1.0)
+        ratio = r if recent_std > max(plain_stds) else 1.0 / r
+    shape_changed = bool(rough_stds) and max(rough_stds) > 1e-12 and _outside(_roughness(recent), rough_stds) > 1.25
+    return z, ratio, shape_changed
+
+
+def _onset_time(ts: List[float], vs: List[float], baseline: float, scale: float) -> Optional[float]:
+    """First time in the last ``LOOKBACK_S`` seconds the signal left its baseline by 3 sigma."""
+    for t, v in zip(ts, vs):
+        if -LOOKBACK_S <= t <= 0 and abs(v - baseline) > 3 * scale:
+            return t
+    return None
+
+
+def _is_trigger_itself(d: Indicator, trigger: Dict[str, Any]) -> bool:
+    tch, tf = trigger.get("channel"), trigger.get("field")
+    same_signal = d["channel"] == tch and (not tf or d["field"] == tf or str(d["field"]).startswith(str(tf)))
+    return bool(same_signal) and (d["onset_s"] is None or float(d["onset_s"]) > -0.1)
 
 
 def describe_change(d: Dict[str, Any]) -> str:

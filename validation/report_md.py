@@ -180,6 +180,53 @@ def chart_soak(r: Dict[str, Any], path: Path) -> None:
     plt.close(fig)
 
 
+# ------------------------------------------------------------------ README sync
+
+def readme_table(r: Dict[str, Any]) -> str:
+    sim, rob, perf = r["simulation"], r["robustness"], r["performance"]
+    arm, fall, wear = sim["arm"], sim["fall"], sim["wear"]
+    t = rob["tamper"]
+    lat, mem, soak = perf["latency_under_incidents"], perf["memory"], perf["soak"]
+    base = (r.get("baseline") or {}).get("latency")
+    crash_ok = sum(v["chain_valid_after_restart"] for v in rob["crash_recovery"].values())
+    rows = [
+        ("| | Result |", None), ("| --- | --- |", None),
+        (f"| Simulated arm collisions (>= 30 N, {arm['positives']} runs) | **{_fmt(arm['recall'], 'pct')} detected**, "
+         f"{arm['fp_incidents']} false alarms in {arm['negatives']} contact-free runs |", None),
+        (f"| Simulated falls off a platform ({fall['positives']} runs, plus {fall['negatives']} safe runs over bumps) | "
+         f"**{_fmt(fall['recall'], 'pct')} detected**, {fall['fp_incidents']} false alarms |", None),
+        (f"| Auto-report blames the worn joint before a stall ({wear['episodes']} runs) | "
+         f"**{_fmt(wear['top1_correct_joint'], 'pct')}** top-1, wrong joint first {_fmt(wear['wrong_joint_ranked_first'], 'pct')} |", None),
+        (f"| Tampering: corrupted recordings / edited manifests / deleted incidents | "
+         f"**{t['recording_corruption']['detected']}/{t['recording_corruption']['attempts']}, "
+         f"{t['manifest_edits']['detected']}/{t['manifest_edits']['attempts']}, "
+         f"{t['deleted_incident']['detected']}/{t['deleted_incident']['attempts']}** detected |", None),
+        (f"| Power loss at each step of committing a bundle | chain intact **{crash_ok}/{len(rob['crash_recovery'])}** |", None),
+        (f"| `log()` while a 260k-message incident is saved | p99.99 **{lat['p99_99_us'] / 1000:.2f} ms**, "
+         f"worst {lat['max_ms']:.1f} ms" + (f" (was {base['max_ms']:.0f} ms before validation fixes)" if base else "") + " |", None),
+        (f"| Real memory vs `max_memory_mb`; {soak['simulated_minutes']}-min soak | **{mem['rss_over_cap']:.2f}x** cap; "
+         f"**{soak['rss_growth_after_warmup_mb']:.0f} MB** growth |", None),
+        (f"| Hostile input ({rob['input_fuzz']['messages']:,} random messages), {rob['concurrency']['threads']} logging threads, "
+         f"incident storms | {rob['input_fuzz']['exceptions_from_log'] + rob['concurrency']['exceptions']} exceptions, bounded memory |", None),
+    ]
+    stamp = f"\n\n_Measured {r['generated_at'][:10]} on {r['host']['cpus']} vCPUs; see [VALIDATION.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/VALIDATION.md)._"
+    return "\n".join(x for x, _ in rows) + stamp
+
+
+def sync_readme(r: Dict[str, Any], readme: Path) -> None:
+    import sys
+
+    sys.path.insert(0, str(readme.parent / "quality"))
+    from readme_sync import replace_block, set_badge
+
+    cs = criteria(r)
+    passed = sum(c["pass"] for c in cs)
+    replace_block(readme, "validation-table", readme_table(r))
+    set_badge(readme, "validation", "validation", f"{passed}/{len(cs)} checks",
+              "brightgreen" if passed == len(cs) else "red",
+              "https://github.com/Insuryance/BlackRoboBox/blob/main/docs/VALIDATION.md")
+
+
 # ------------------------------------------------------------------ markdown
 
 def write(r: Dict[str, Any], out: Path, img_dir: Path, rel: str = "images/validation") -> None:

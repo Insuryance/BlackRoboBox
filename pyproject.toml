@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "robot-blackbox"
-version = "0.1.0"
+version = "0.1.1"
 description = "An open flight recorder for robots: always-on ring buffer, trigger rules, signed MCAP incident bundles and auto-drafted incident reports. ROS 2 and plain Python."
 readme = "README.md"
 license = "Apache-2.0"
@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "pytest-cov", "ruff>=0.5", "jsonschema>=4"]
+dev = ["pytest>=7", "pytest-cov", "ruff>=0.5", "jsonschema>=4", "mypy", "types-PyYAML"]
 validation = ["mujoco>=3", "numpy", "matplotlib", "psutil", "jsonschema>=4"]
 
 [project.scripts]
@@ -42,6 +42,10 @@ Issues = "https://github.com/Insuryance/BlackRoboBox/issues"
 [tool.hatch.build.targets.wheel]
 packages = ["src/robot_blackbox"]
 
+[tool.hatch.build.targets.sdist]
+# screenshots and raw benchmark output stay on GitHub; the source package carries code, docs and tests
+exclude = ["docs/images", "validation/results", "/.github"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py39"
@@ -49,6 +53,11 @@ target-version = "py39"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501", "UP006", "UP007", "UP035", "UP045", "B008"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+warn_unused_ignores = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

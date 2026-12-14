@@ -180,7 +180,8 @@ class BlackBox:
             if self._closed:
                 return None
             self._advance(t_ns)
-            buf = self.buffers.get(channel)
+            # raw bytes (e.g. serialized ROS messages) are stored as opaque "raw" channels, never labelled JSON
+            buf = self.buffers.get(channel, "raw" if isinstance(data, (bytes, bytearray)) else "json")
             buf.append((t_ns, bytes(payload)))
             fired = None
             for trig in self._by_channel.get(channel, ()):

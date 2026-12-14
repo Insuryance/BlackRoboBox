@@ -136,6 +136,13 @@ def main() -> int:
         (res_dir / "latest.json").write_text(json.dumps({"suites": suites, "cases": results}, indent=2, default=str),
                                              encoding="utf-8")
         write_md(suites, results, HERE.parent / "docs" / "EVALS.md")
+        sys.path.insert(0, str(HERE.parent / "quality"))
+        from readme_sync import set_badge
+
+        total = sum(x["cases"] for x in suites.values())
+        ok = sum(x["passed"] for x in suites.values())
+        set_badge(HERE.parent / "README.md", "evals", "evals", f"{ok}/{total} cases",
+                  "brightgreen" if not failed else "red", "https://github.com/Insuryance/BlackRoboBox/blob/main/docs/EVALS.md")
     return 1 if failed else 0
 
 

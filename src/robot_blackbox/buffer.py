@@ -95,7 +95,7 @@ class ChannelBuffer:
             self.dropped_messages += self._drop_left()
         if not self._sealed and self._open_bytes > self.max_bytes and len(self._open) > 1:
             # tiny budgets: trim the open segment itself
-            keep = []
+            keep: List[Record] = []
             budget = self.max_bytes
             for r in reversed(self._open):
                 c = _cost(r)

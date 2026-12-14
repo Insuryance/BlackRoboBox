@@ -1,0 +1,109 @@
+{
+ "file": "src/robot_blackbox/signing.py",
+ "sampled": 17,
+ "killed": 17,
+ "mutants": [
+  {
+   "line": 101,
+   "kind": "cmp",
+   "killed": true,
+   "code": "if digest != sig.get(\"manifest_sha256\"):"
+  },
+  {
+   "line": 98,
+   "kind": "not",
+   "killed": true,
+   "code": "if not sig:"
+  },
+  {
+   "line": 107,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return False, \"signature does not match the key\""
+  },
+  {
+   "line": 29,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return json.dumps(obj, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False).encode()"
+  },
+  {
+   "line": 40,
+   "kind": "boolc",
+   "killed": true,
+   "code": "private_path.parent.mkdir(parents=True, exist_ok=True)"
+  },
+  {
+   "line": 99,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return False, \"unsigned\""
+  },
+  {
+   "line": 29,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return json.dumps(obj, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False).encode()"
+  },
+  {
+   "line": 52,
+   "kind": "bool",
+   "killed": true,
+   "code": "public_path = Path(public_path or str(private_path) + \".pub\").expanduser()"
+  },
+  {
+   "line": 110,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return True, \"valid (pinned key)\""
+  },
+  {
+   "line": 109,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return True, \"valid (self-reported key; pass --pubkey to pin the robot's key)\""
+  },
+  {
+   "line": 40,
+   "kind": "boolc",
+   "killed": true,
+   "code": "private_path.parent.mkdir(parents=True, exist_ok=True)"
+  },
+  {
+   "line": 74,
+   "kind": "not",
+   "killed": true,
+   "code": "if not isinstance(key, Ed25519PublicKey):"
+  },
+  {
+   "line": 63,
+   "kind": "not",
+   "killed": true,
+   "code": "if not isinstance(key, Ed25519PrivateKey):"
+  },
+  {
+   "line": 52,
+   "kind": "bin",
+   "killed": true,
+   "code": "public_path = Path(public_path or str(private_path) + \".pub\").expanduser()"
+  },
+  {
+   "line": 33,
+   "kind": "cmp",
+   "killed": true,
+   "code": "body = {k: v for k, v in manifest.items() if k != \"signature\"}"
+  },
+  {
+   "line": 103,
+   "kind": "bool",
+   "killed": true,
+   "code": "key = trusted_key or Ed25519PublicKey.from_public_bytes(base64.b64decode(sig[\"public_key\"]))"
+  },
+  {
+   "line": 102,
+   "kind": "boolc",
+   "killed": true,
+   "code": "return False, \"manifest was modified after signing\""
+  }
+ ]
+}

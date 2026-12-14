@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/logo.svg" alt="Robot Black Box" width="520">
+  <img src="https://raw.githubusercontent.com/Insuryance/BlackRoboBox/main/docs/images/logo.svg" alt="Robot Black Box" width="520">
 </p>
 
 <p align="center">
@@ -8,12 +8,13 @@
 
 <p align="center">
   <a href="https://github.com/Insuryance/BlackRoboBox/actions/workflows/ci.yml"><img src="https://github.com/Insuryance/BlackRoboBox/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"></a>
+  <a href="https://github.com/Insuryance/BlackRoboBox/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"></a>
   <img src="https://img.shields.io/badge/python-3.9%E2%80%933.13-blue.svg" alt="Python 3.9-3.13">
   <img src="https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy%20%7C%20Kilted-22314E.svg" alt="ROS 2">
   <img src="https://img.shields.io/badge/format-MCAP-orange.svg" alt="MCAP">
-  <a href="docs/VALIDATION.md"><img src="https://img.shields.io/badge/validation-27%2F27%20checks-brightgreen.svg" alt="Validation: 27/27 checks"></a>
-  <a href="docs/EVALS.md"><img src="https://img.shields.io/badge/evals-33%2F35%20cases-brightgreen.svg" alt="Evals: 33/35 cases"></a>
+  <!-- badge:validation --><a href="https://github.com/Insuryance/BlackRoboBox/blob/main/docs/VALIDATION.md"><img src="https://img.shields.io/badge/validation-27%2F27%20checks-brightgreen.svg" alt="validation: 27/27 checks"></a><!-- /badge:validation -->
+  <a href="https://github.com/Insuryance/BlackRoboBox/blob/main/docs/QUALITY.md"><img src="https://img.shields.io/badge/quality-mypy%20%7C%20bandit%20%7C%20mutation%20tested-blue.svg" alt="Quality: mypy, bandit, mutation tested"></a>
+  <!-- badge:evals --><a href="https://github.com/Insuryance/BlackRoboBox/blob/main/docs/EVALS.md"><img src="https://img.shields.io/badge/evals-33%2F35%20cases-brightgreen.svg" alt="evals: 33/35 cases"></a><!-- /badge:evals -->
 </p>
 
 ---
@@ -29,7 +30,7 @@ Planes have carried flight recorders for decades. Robots that work next to peopl
 It runs in plain Python, inside ROS 2, or behind any language through a JSON pipe. It never blocks your control loop.
 
 <p align="center">
-  <img src="docs/images/terminal.png" alt="rbb demo output" width="880">
+  <img src="https://raw.githubusercontent.com/Insuryance/BlackRoboBox/main/docs/images/terminal.png" alt="rbb demo output" width="880">
 </p>
 
 ## Try it in 30 seconds
@@ -44,7 +45,7 @@ The repository is **BlackRoboBox**, the Python package is `robot-blackbox` (`imp
 The demo simulates a mobile manipulator at 100 Hz. A tote left in its workcell causes a collision, and the safety system trips the e-stop. You get a real, signed incident bundle, and the report opens in your browser:
 
 <p align="center">
-  <img src="docs/images/report.png" alt="Auto-generated incident report" width="880">
+  <img src="https://raw.githubusercontent.com/Insuryance/BlackRoboBox/main/docs/images/report.png" alt="Auto-generated incident report" width="880">
 </p>
 
 The report found on its own that the **policy's confidence started falling 2 s before the impact**. That's the clue a person usually spends an afternoon digging out of a 40 GB bag file.
@@ -78,7 +79,7 @@ while running:                                   # your control loop
     bb.log("/safety", {"estop": estop_pressed})
 ```
 
-`log()` takes about **6 µs**. Even while a 260,000-message incident is being saved, 99.99% of calls finish within 0.5 ms (measured, see [validation](docs/VALIDATION.md)). Disk writes happen on a background thread, and reports render in a separate low-priority process. Wrap the loop in `with bb:` and any unhandled exception becomes a `fault` incident too.
+`log()` takes about **6 µs**. Even while a 260,000-message incident is being saved, 99.99% of calls finish in about a millisecond (measured, see [validation](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/VALIDATION.md)). Disk writes happen on a background thread, and reports render in a separate low-priority process. Wrap the loop in `with bb:` and any unhandled exception becomes a `fault` incident too.
 
 ### ROS 2
 
@@ -87,7 +88,7 @@ rbb keygen                                       # once per robot: signing key
 rbb ros2 --config examples/blackbox.yaml         # or use examples/ros2/blackbox.launch.py
 ```
 
-The node discovers your topics, converts messages, throttles high-rate topics, and summarises images and point clouds so the buffer stays small. You can fire it by hand (`ros2 topic pub /blackbox/trigger std_msgs/String "data: smoke"`), and it announces each incident on `/blackbox/incident`. See [docs/ros2.md](docs/ros2.md).
+The node discovers your topics, converts messages, throttles high-rate topics, and summarises images and point clouds so the buffer stays small. You can fire it by hand (`ros2 topic pub /blackbox/trigger std_msgs/String "data: smoke"`), and it announces each incident on `/blackbox/incident`. See [docs/ros2.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/ros2.md).
 
 ### Any language: C++, Rust, Go, PLC gateways
 
@@ -95,11 +96,11 @@ The node discovers your topics, converts messages, throttles high-rate topics, a
 ./my_controller | rbb pipe --config motor.yaml
 ```
 
-Print one JSON object per line: `{"channel": "/motor/3", "t": 1760000000.12, "data": {"temp_c": 71.5}}`. See [examples/pipe](examples/pipe).
+Print one JSON object per line: `{"channel": "/motor/3", "t": 1760000000.12, "data": {"temp_c": 71.5}}`. See [examples/pipe](https://github.com/Insuryance/BlackRoboBox/blob/main/examples/pipe).
 
 ### Learned policies (VLA, diffusion, ACT)
 
-Log observations, actions and confidence, then trigger on uncertainty, NaNs or overload. That's the evidence you need when a new policy version misbehaves on the floor. See [examples/learned_policy_loop.py](examples/learned_policy_loop.py).
+Log observations, actions and confidence, then trigger on uncertainty, NaNs or overload. That's the evidence you need when a new policy version misbehaves on the floor. See [examples/learned_policy_loop.py](https://github.com/Insuryance/BlackRoboBox/blob/main/examples/learned_policy_loop.py).
 
 ## Triggers
 
@@ -112,7 +113,7 @@ Log observations, actions and confidence, then trigger on uncertainty, NaNs or o
 | `custom` | your Python function returns `True` or a message | NaN in the action vector |
 | `manual` | `bb.trigger(...)`, the ROS topic, or `{"trigger": ...}` in the pipe | operator button, exception handler |
 
-Reducers: `value`, `norm`, `max`, `min`, `abs_max`, `mean`, `sum`. Fields use paths like `wrench.force.x` or `effort[2]`. Events that fire inside one capture window merge into one incident, so a collision followed by an e-stop is **one** story, not two files. Full reference: [docs/triggers.md](docs/triggers.md).
+Reducers: `value`, `norm`, `max`, `min`, `abs_max`, `mean`, `sum`. Fields use paths like `wrench.force.x` or `effort[2]`. Events that fire inside one capture window merge into one incident, so a collision followed by an e-stop is **one** story, not two files. Full reference: [docs/triggers.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/triggers.md).
 
 ## What's in an incident
 
@@ -134,9 +135,9 @@ rbb stats fleet/*/ --by policy_version --hours "v3.1=800,v3.2=950"   # incidents
 
 ### An open incident schema
 
-`incident.json` follows a small, versioned [JSON Schema](src/robot_blackbox/schema/incident-0.1.schema.json). It records the robot's identity, its software and **policy version**, the incident's category and severity, the trigger and follow-on events, the capture window, the operating context (autonomous / teleop / manual, task, zone), and the evidence hashes.
+`incident.json` follows a small, versioned [JSON Schema](https://github.com/Insuryance/BlackRoboBox/blob/main/src/robot_blackbox/schema/incident-0.1.schema.json). It records the robot's identity, its software and **policy version**, the incident's category and severity, the trigger and follow-on events, the capture window, the operating context (autonomous / teleop / manual, task, zone), and the evidence hashes.
 
-A shared schema means incidents can be compared **across robots, sites and vendors**: "how many takeovers per 1,000 hours did v3.2 cause versus v3.1?" becomes a query, not a project. Spec and field guide: [docs/incident-schema.md](docs/incident-schema.md). The schema is v0.1, and we'd like robot makers, integrators and safety people to help shape v1.0. Please open an issue.
+A shared schema means incidents can be compared **across robots, sites and vendors**: "how many takeovers per 1,000 hours did v3.2 cause versus v3.1?" becomes a query, not a project. Spec and field guide: [docs/incident-schema.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/incident-schema.md). The schema is v0.1, and we'd like robot makers, integrators and safety people to help shape v1.0. Please open an issue.
 
 ### Tamper evidence that holds up
 
@@ -147,7 +148,7 @@ A shared schema means incidents can be compared **across robots, sites and vendo
 
 In validation, 400 of 400 random recording corruptions, 300 of 300 manifest edits and 10 of 10 deletions were detected, and the chain survived power loss at all three commit steps.
 
-This lets your team, a customer, a safety auditor or an insurer trust that a bundle is exactly what the robot recorded. Details and threat model: [docs/design.md](docs/design.md).
+This lets your team, a customer, a safety auditor or an insurer trust that a bundle is exactly what the robot recorded. Details and threat model: [docs/design.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/design.md).
 
 ## How it compares
 
@@ -167,24 +168,28 @@ Robot Black Box doesn't replace rosbag2 or your observability stack. It's the sm
 
 ## Validated, not just tested
 
-Every release runs a [validation suite](docs/VALIDATION.md) against the real recorder. It covers physics simulation in MuJoCo with ground truth from the contact solver, fault injection and fuzzing. **27 of 27 acceptance checks pass:**
+Every release runs a [validation suite](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/VALIDATION.md) against the real recorder. It covers physics simulation in MuJoCo with ground truth from the contact solver, fault injection and fuzzing. Results of the latest full run:
 
+<!-- validation-table:start (generated by validation/run_all.py) -->
 | | Result |
 | --- | --- |
-| Simulated arm collisions (≥ 30 N, 152 runs) | **98.7% detected**, 0 false alarms in 135 contact-free runs |
-| Simulated falls off a platform (75 runs, plus 75 safe runs over bumps) | **100% detected**, 0 false alarms |
-| Auto-report blames the worn joint before a stall (60 runs) | **85%** top-1 |
+| Simulated arm collisions (>= 30 N, 152 runs) | **98.7% detected**, 0 false alarms in 135 contact-free runs |
+| Simulated falls off a platform (75 runs, plus 75 safe runs over bumps) | **100.0% detected**, 0 false alarms |
+| Auto-report blames the worn joint before a stall (60 runs) | **98.3%** top-1, wrong joint first 0.0% |
 | Tampering: corrupted recordings / edited manifests / deleted incidents | **400/400, 300/300, 10/10** detected |
 | Power loss at each step of committing a bundle | chain intact **3/3** |
-| `log()` while a 260k-message incident is saved | p99.99 **0.49 ms**, worst 1.9 ms (was 260 ms before validation) |
-| Real memory vs `max_memory_mb`; 30-min soak | **1.14x** cap; **0 MB** growth |
+| `log()` while a 260k-message incident is saved | p99.99 **0.46 ms**, worst 30.2 ms (was 288 ms before validation fixes) |
+| Real memory vs `max_memory_mb`; 30-min soak | **1.13x** cap; **2 MB** growth |
 | Hostile input (3,000 random messages), 8 logging threads, incident storms | 0 exceptions, bounded memory |
 
-Validation also found and fixed real bugs, including control-loop stalls, a crash window that broke the chain, a verifier crash on hostile manifests and missed indicators. The full list is in [VALIDATION.md](docs/VALIDATION.md#what-this-validation-changed). Run it yourself: `pip install -e ".[validation]" && python validation/run_all.py`.
+_Measured 2026-12-14 on 2 vCPUs; see [VALIDATION.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/VALIDATION.md)._
+<!-- validation-table:end -->
 
-**Evals** run on every pull request: [35 hand-labelled cases](docs/EVALS.md) with known right answers. Does a trigger fire exactly once at the right moment? Does the report blame the real precursor, ignore distractors, and admit when it has no clue? 33 pass, and 2 known gaps are documented openly as good first issues.
+Validation also found and fixed real bugs, including control-loop stalls, a crash window that broke the chain, a verifier crash on hostile manifests and missed indicators. The full list is in [VALIDATION.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/VALIDATION.md#what-this-validation-changed). Run it yourself: `pip install -e ".[validation]" && python validation/run_all.py`. Code quality (types, security, dependency audit, packaging, mutation testing) is tracked in [QUALITY.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/QUALITY.md).
 
-<p align="center"><img src="docs/images/validation/latency.png" alt="log() latency before and after validation fixes" width="640"></p>
+**Evals** run on every pull request: [hand-labelled cases](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/EVALS.md) with known right answers. Does a trigger fire exactly once at the right moment? Does the report blame the real precursor, ignore distractors, and admit when it has no clue? Current score is in the badge above; known gaps are documented openly as good first issues.
+
+<p align="center"><img src="https://raw.githubusercontent.com/Insuryance/BlackRoboBox/main/docs/images/validation/latency.png" alt="log() latency before and after validation fixes" width="640"></p>
 
 ## How it works
 
@@ -201,15 +206,15 @@ flowchart LR
     J --> N[on_incident callback /<br/>/blackbox/incident topic]
 ```
 
-Throughput on one core of a cloud VM: about **140,000 JointState-sized messages/s** (6.5 µs each) and about 230,000 small ones. Messages dropped by the memory cap are counted in each manifest, so nothing is lost silently. Design details and the threat model are in [docs/design.md](docs/design.md).
+Throughput on one core of a cloud VM: about **140,000 JointState-sized messages/s** (6.5 µs each) and about 230,000 small ones. Messages dropped by the memory cap are counted in each manifest, so nothing is lost silently. Design details and the threat model are in [docs/design.md](https://github.com/Insuryance/BlackRoboBox/blob/main/docs/design.md).
 
 ## Configuration
 
-One YAML file covers the robot identity, buffer sizes, output and retention, the signing key, triggers and ROS 2 topics. See the annotated [examples/blackbox.yaml](examples/blackbox.yaml). `${ENV_VARS}` are expanded, so one file can serve a whole fleet.
+One YAML file covers the robot identity, buffer sizes, output and retention, the signing key, triggers and ROS 2 topics. See the annotated [examples/blackbox.yaml](https://github.com/Insuryance/BlackRoboBox/blob/main/examples/blackbox.yaml). `${ENV_VARS}` are expanded, so one file can serve a whole fleet.
 
 ## FAQ
 
-**Will it slow my control loop?** Typically 6 µs per call. While an incident is saved, 99.99% of calls stay under 0.5 ms (measured on a 2-vCPU VM). For hard real-time loops, log from a non-RT thread or through `rbb pipe`. A C++ core is on the roadmap.
+**Will it slow my control loop?** Typically 6 µs per call. While an incident is saved, 99.99% of calls stay around a millisecond or less (the measured numbers are in the table above). For hard real-time loops, log from a non-RT thread or through `rbb pipe`. A C++ core is on the roadmap.
 
 **What if incidents fire constantly?** At most `max_pending` (default 4) wait for the writer. Extras are dropped and counted in `status()` and the next manifest, so memory stays bounded and the loop is never blocked.
 
@@ -236,7 +241,7 @@ Vote with 👍 on issues, or open one with what your robot needs.
 
 ## Contributing
 
-PRs are very welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has a map of the code, how changes are checked, and a list of [good first issues](CONTRIBUTING.md#where-to-contribute): adapters (LeRobot, PX4/MAVLink, Isaac Sim), `rbb stats` filters, report polish, and two open eval gaps.
+PRs are very welcome. [CONTRIBUTING.md](https://github.com/Insuryance/BlackRoboBox/blob/main/CONTRIBUTING.md) has a map of the code, how changes are checked, and a list of [good first issues](https://github.com/Insuryance/BlackRoboBox/blob/main/CONTRIBUTING.md#where-to-contribute): adapters (LeRobot, PX4/MAVLink, Isaac Sim), `rbb stats` filters, report polish, and two open eval gaps.
 
 ```bash
 git clone https://github.com/Insuryance/BlackRoboBox && cd BlackRoboBox

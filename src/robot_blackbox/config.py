@@ -21,7 +21,20 @@ def load_config(path: Union[str, Path]) -> Dict[str, Any]:
         raise ValueError(f"{path}: top level must be a mapping")
     unknown = set(cfg) - _ALLOWED
     if unknown:
-        raise ValueError(f"{path}: unknown sections {sorted(unknown)}; allowed: {sorted(_ALLOWED)}")
+        import difflib
+
+        hints = [f"{u!r}" + (f" (did you mean {difflib.get_close_matches(u, list(_ALLOWED), 1)[0]!r}?)"
+                             if difflib.get_close_matches(u, list(_ALLOWED), 1) else "") for u in sorted(unknown)]
+        raise ValueError(f"{path}: unknown section(s) {', '.join(hints)}; allowed: {', '.join(sorted(_ALLOWED))}")
+    for section in ("robot", "buffer", "output", "signing", "ros2", "context"):
+        if cfg.get(section) is not None and not isinstance(cfg[section], dict):
+            raise ValueError(f"{path}: '{section}' must be a mapping of key: value pairs, got {cfg[section]!r}")
+    if cfg.get("triggers") is not None and not isinstance(cfg["triggers"], list):
+        raise ValueError(f"{path}: 'triggers' must be a list (each item starts with '- ')")
+    for key in ("pre_seconds", "post_seconds", "max_memory_mb"):
+        v = (cfg.get("buffer") or {}).get(key)
+        if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0):
+            raise ValueError(f"{path}: buffer.{key} must be a non-negative number, got {v!r}")
     return cfg
 
 

@@ -36,6 +36,31 @@ jobs:
           rbb verify demo-out
           rbb ls demo-out
 
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]" mypy types-PyYAML bandit pip-audit build twine
+      - name: Type check (mypy)
+        run: mypy src/robot_blackbox --ignore-missing-imports
+      - name: Security scan (bandit)
+        run: bandit -q -r src
+      - name: Known vulnerabilities in dependencies (pip-audit)
+        run: pip-audit --skip-editable --progress-spinner off
+      - name: Build and check the package
+        run: |
+          python -m build
+          twine check dist/*
+      - name: Install the wheel in a clean environment and use it
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/rbb demo --no-sign --out demo && /tmp/clean/bin/rbb verify demo
+          test -f demo/*/report.html
+
   validation:
     runs-on: ubuntu-latest
     steps:

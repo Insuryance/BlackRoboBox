@@ -11,7 +11,7 @@ import math
 import operator
 from dataclasses import dataclass
 from dataclasses import field as dc_field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 SEVERITIES = ("info", "minor", "major", "critical")
 
@@ -178,7 +178,7 @@ class Trigger:
             if hasattr(self, attr):
                 setattr(self, attr, None if attr == "_since" else False)
         if hasattr(self, "_hist"):
-            self._hist = []
+            setattr(self, "_hist", [])  # noqa: B010 - only Delta has a history
         if hasattr(self, "_armed"):
             self._armed = True
 
@@ -323,7 +323,7 @@ class Delta(Trigger):
         self.max_change = max_change
         self.window_ns = int(window * 1e9)
         self.reduce = reduce
-        self._hist: List[tuple] = []
+        self._hist: List[Tuple[int, float]] = []
 
     def check(self, t_ns: int, data: Any) -> Optional[TriggerEvent]:
         raw = get_field(data, self.field)
@@ -402,13 +402,44 @@ TRIGGER_TYPES = {
 }
 
 
+def _suggest(word: str, options: List[str]) -> str:
+    import difflib
+
+    close = difflib.get_close_matches(word, options, n=1)
+    return f" (did you mean {close[0]!r}?)" if close else ""
+
+
+def _allowed_keys(cls: type) -> List[str]:
+    import inspect
+
+    keys = set()
+    for c in (cls, Trigger):
+        keys |= {p for p in inspect.signature(c).parameters if p not in ("self", "kw", "fn")}
+    return sorted(keys | {"type"})
+
+
 def trigger_from_dict(spec: Dict[str, Any]) -> Trigger:
-    """Build a trigger from a config dict (see ``examples/*.yaml``)."""
+    """Build a trigger from a config dict (see ``examples/*.yaml``).
+
+    Raises ``ValueError`` with a readable message (and a did-you-mean hint) for config mistakes.
+    """
+    if not isinstance(spec, dict):
+        raise ValueError(f"each trigger must be a mapping, got {spec!r}")
     spec = dict(spec)
+    label = spec.get("name", "<unnamed>")
     ttype = spec.pop("type", "threshold")
     cls = TRIGGER_TYPES.get(ttype)
     if cls is None:
-        raise ValueError(f"unknown trigger type {ttype!r}; known: {sorted(TRIGGER_TYPES)}")
+        raise ValueError(f"trigger {label!r}: unknown type {ttype!r}{_suggest(str(ttype), list(TRIGGER_TYPES))}; "
+                         f"known types: {', '.join(sorted(TRIGGER_TYPES))}")
     if "name" not in spec:
-        raise ValueError(f"trigger {spec} needs a 'name'")
-    return cls(**spec)
+        raise ValueError(f"trigger {spec}: needs a 'name'")
+    allowed = _allowed_keys(cls)
+    for key in spec:
+        if key not in allowed:
+            raise ValueError(f"trigger {label!r}: unknown option {key!r}{_suggest(key, allowed)}; "
+                             f"{ttype} triggers accept: {', '.join(k for k in allowed if k != 'type')}")
+    try:
+        return cls(**spec)
+    except TypeError as e:  # a required option is missing
+        raise ValueError(f"trigger {label!r}: {e}".replace("__init__() ", "")) from None

@@ -39,6 +39,18 @@ across robots, sites and companies. The machine-readable definition is
 canonical JSON means sorted keys, no whitespace, UTF-8. The signature is Ed25519
 over those 32 bytes. Any implementation in any language can verify it.
 
+### Test vector
+
+Use this to check another implementation (the same vector is pinned in `tests/test_signing.py`). Ed25519 signatures are deterministic, so every implementation must produce exactly these bytes.
+
+- Private key seed (test only): bytes `00 01 02 ... 1f`
+- Manifest: `{"schema_version": "0.1", "incident_id": "20261210T031502Z_collision_3f9a1c", "robot": {"id": "arm-07", "site": "Zürich"}, "severity": "critical", "category": "collision"}`
+- Canonical JSON (UTF-8, not `\u` escapes):
+  `{"category":"collision","incident_id":"20261210T031502Z_collision_3f9a1c","robot":{"id":"arm-07","site":"Zürich"},"schema_version":"0.1","severity":"critical"}`
+- `manifest_sha256`: `deda27e9656c7a1e64647b26dbc8e2bd311d161a6e813ee9944cee7e7790df73`
+- `public_key`: `A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=`
+- `value`: `L/8ympTFlXHcZ8LibWTH25y+Vq3EakdJ8hHCWZKVMz22G3KZzcVagJD8n6Bh0o69uUzG8Yw6X6SpVj6nHnhQAg==`
+
 ## Recommended categories
 
 | Category | Use for |

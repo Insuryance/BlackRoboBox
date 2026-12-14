@@ -4,7 +4,7 @@ Every claim here is exercised by the validation suite. See [VALIDATION.md](VALID
 
 ## Data path
 
-1. `log(channel, data, t)` encodes `data` to JSON (NaN and inf become strings, numpy arrays become lists, unknown objects become their `__dict__` or `str`), appends `(t_ns, bytes)` to the channel's buffer and runs that channel's triggers. Everything happens under one lock, with no I/O.
+1. `log(channel, data, t)` encodes `data` to JSON (or, if `data` is `bytes`, stores it as-is on a `raw` channel: serialized ROS messages, JPEG frames, anything opaque). NaN and inf become strings, numpy arrays become lists, unknown objects become their `__dict__` or `str`. It then appends `(t_ns, bytes)` to the channel's buffer and runs that channel's triggers. Everything happens under one lock, with no I/O.
 2. **Buffer layout.** Messages are plain `(int, bytes)` tuples grouped into sealed, immutable segments of 256. Python's garbage collector skips such tuples and only walks segments, so a buffer holding millions of messages causes no GC pauses in your loop. A buffer keeps `pre_seconds + post_seconds + 1` seconds (up to a quarter-window more, because eviction drops whole segments). It also stays under its share of `max_memory_mb`, and that accounting includes about 120 B of Python overhead per message, so the cap matches real memory. Messages evicted by the cap are counted in the manifest.
 3. When a trigger fires, a capture starts. Further events join it until `trigger + post_seconds`.
 4. At the deadline (on the next `log`/`tick`, or from the 50 ms background ticker) the recorder takes a **reference copy** of each buffer's segments under the lock. That's a few thousand pointers, not millions of messages. It then queues the incident.

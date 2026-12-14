@@ -86,6 +86,8 @@ def main() -> int:
         (RESULTS / "results.json").write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
         md, img, rel = ROOT / "docs" / "VALIDATION.md", IMG, "images/validation"
     report_md.write(res, md, img, rel)
+    if not quick:
+        report_md.sync_readme(res, ROOT / "README.md")
     print(f"done in {res['runtime_s']} s -> {md.relative_to(ROOT)}")
     failures = report_md.failures(res)
     for f in failures:

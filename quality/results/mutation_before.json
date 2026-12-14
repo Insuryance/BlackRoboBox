@@ -1,0 +1,22 @@
+{
+ "triggers": {
+  "killed": 28,
+  "sampled": 40
+ },
+ "signing": {
+  "killed": 13,
+  "sampled": 17
+ },
+ "buffer": {
+  "killed": 16,
+  "sampled": 40
+ },
+ "bundle": {
+  "killed": 10,
+  "sampled": 34
+ },
+ "recorder": {
+  "killed": 18,
+  "sampled": 40
+ }
+}

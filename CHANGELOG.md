@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.1 (2026-12-14)
+
+Quality release: a full review with new static checks, mutation testing and CLI hardening. See [docs/QUALITY.md](docs/QUALITY.md).
+
+**Fixed**
+- `log()` with raw `bytes` labelled the channel as JSON in the MCAP file. Byte payloads are now stored as `raw` channels.
+- `rbb pipe` crashed on a single malformed line (missing `channel`, non-numeric `t`, non-object JSON). It now skips the line, warns, counts it and keeps recording.
+- Config mistakes printed Python tracebacks. `rbb` now prints one clear line with a did-you-mean hint (`thresold` -> `threshold`, unknown options, wrongly shaped sections, negative windows) and exits with code 2. `--debug` shows the traceback.
+- `rbb stats --by` rejects unknown fields up front.
+- A report subprocess that times out, or an `fsync` that fails, is now logged instead of silently ignored.
+
+**Improved**
+- `leading_indicators` refactored into small, documented functions (`score_field`, level and spread scoring). Output verified byte-identical on 40 simulated incidents.
+- Type-checks cleanly with mypy; security scan (bandit) clean; no known vulnerabilities in dependencies (pip-audit).
+- 65 unit tests (from 36), including a pinned signing test vector that other-language implementations can check against (also in docs/incident-schema.md).
+- Mutation testing (`quality/mutate.py`) and a quality scorecard (`quality/run.py` -> docs/QUALITY.md).
+- CI: a quality job (mypy, bandit, pip-audit, package build + twine check, clean-install smoke test).
+- README renders correctly on PyPI (absolute links); its validation table and badges are generated from the latest results, so they can't go stale. Source package trimmed from 1.4 MB to about 110 KB.
+
+
 ## 0.1.0 (2026-12-10)
 
 First public release, validated end to end (see [docs/VALIDATION.md](docs/VALIDATION.md)).

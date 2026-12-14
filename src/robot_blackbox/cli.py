@@ -51,7 +51,7 @@ def _resolve(target: str, root: str = "incidents") -> Path:
     matches = [b for b in find_bundles(Path(root)) if target in b.name]
     if len(matches) == 1:
         return matches[0]
-    raise SystemExit(f"no incident bundle found for {target!r}")
+    raise SystemExit(f"rbb: error: no incident bundle found for {target!r} (looked in {root}/; see `rbb ls`)")
 
 
 # ---------------------------------------------------------------- commands
@@ -245,28 +245,39 @@ def cmd_pipe(a: argparse.Namespace) -> int:
     from .config import blackbox_from_config
 
     bb = blackbox_from_config(a.config, **({"out_dir": a.out} if a.out else {}))
-    n = 0
+    n = skipped = 0
     try:
-        for line in sys.stdin:
+        for lineno, line in enumerate(sys.stdin, 1):
             line = line.strip()
             if not line:
                 continue
+            # one bad line must never stop the recorder: warn, count, carry on
             try:
                 msg = json.loads(line)
-            except ValueError:
-                print(red(f"skipping invalid JSON: {line[:80]}"), file=sys.stderr)
-                continue
-            if "trigger" in msg:
-                bb.trigger(str(msg["trigger"]), message=msg.get("message", ""),
-                           severity=msg.get("severity", "major"), t=msg.get("t"))
-            else:
-                bb.log(msg["channel"], msg.get("data"), t=msg.get("t"))
-            n += 1
+                if not isinstance(msg, dict):
+                    raise ValueError("expected a JSON object")
+                t = msg.get("t")
+                if t is not None and (isinstance(t, bool) or not isinstance(t, (int, float))):
+                    raise ValueError(f"'t' must be a number of seconds, got {t!r}")
+                if "trigger" in msg:
+                    bb.trigger(str(msg["trigger"]), message=str(msg.get("message", "")),
+                               severity=msg.get("severity", "major"), t=t)
+                elif "channel" in msg:
+                    bb.log(str(msg["channel"]), msg.get("data"), t=t)
+                else:
+                    raise ValueError("needs a 'channel' (a message) or a 'trigger' key")
+                n += 1
+            except (ValueError, TypeError) as e:
+                skipped += 1
+                if skipped <= 20:
+                    print(red(f"line {lineno} skipped: {e}: {line[:80]}"), file=sys.stderr)
+                elif skipped == 21:
+                    print(red("more skipped lines; not printing each one"), file=sys.stderr)
     except KeyboardInterrupt:
         pass
     finally:
         folders = bb.close()
-    print(f"read {n} messages, recorded {len(folders)} incident(s)", file=sys.stderr)
+    print(f"read {n} messages ({skipped} skipped), recorded {len(folders)} incident(s)", file=sys.stderr)
     for f in folders:
         print(f)
     return 0
@@ -350,8 +361,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("stats", help="incident counts and rates across a fleet")
     s.add_argument("dirs", nargs="*", default=["incidents"], help="incident folders (one per robot is fine)")
-    s.add_argument("--by", default="category",
-                   help="category | severity | trigger | robot | model | software_version | policy_version | site | mode | day")
+    from .stats import GROUPS
+
+    s.add_argument("--by", default="category", choices=sorted(GROUPS), help="field to group incidents by")
     s.add_argument("--hours", help="operating hours: '1200' for all, or 'v3.1=800,v3.2=950' per group value")
     s.add_argument("--format", choices=["table", "json", "csv"], default="table")
     s.set_defaults(fn=cmd_stats)
@@ -367,8 +379,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    args = build_parser().parse_args(argv)
-    return int(args.fn(args) or 0)
+    parser = build_parser()
+    parser.add_argument("--debug", action="store_true", help="show full tracebacks")
+    args = parser.parse_args(argv)
+    try:
+        return int(args.fn(args) or 0)
+    except (ValueError, TypeError, KeyError, OSError) as e:
+        if args.debug or os.environ.get("RBB_DEBUG"):
+            raise
+        msg = str(e) if not isinstance(e, KeyError) else f"missing key {e}"
+        print(red(f"rbb: error: {msg}"), file=sys.stderr)
+        print(dim("(run with --debug for details)"), file=sys.stderr)
+        return 2
+    except Exception as e:  # yaml errors and anything unexpected: still no raw traceback by default
+        if args.debug or os.environ.get("RBB_DEBUG"):
+            raise
+        print(red(f"rbb: error: {type(e).__name__}: {e}"), file=sys.stderr)
+        print(dim("(run with --debug for details)"), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":  # pragma: no cover

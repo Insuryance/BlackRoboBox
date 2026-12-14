@@ -1,0 +1,166 @@
+{
+  "generated_at": "2026-12-14T07:31:30+00:00",
+  "version": "0.1.1",
+  "tests": {
+    "passed": 67,
+    "failed": 0,
+    "coverage_total": 92.6,
+    "coverage_by_module": {
+      "__init__": 100.0,
+      "buffer": 95.6,
+      "bundle": 90.6,
+      "cli": 82.5,
+      "config": 93.3,
+      "demo": 100.0,
+      "recorder": 95.4,
+      "report": 95.8,
+      "ros2": 96.0,
+      "signing": 97.0,
+      "stats": 98.6,
+      "triggers": 92.6
+    }
+  },
+  "evals": {
+    "exit_code": 0,
+    "suites": {
+      "triggers": {
+        "passed": 21,
+        "cases": 21,
+        "known_gaps": 0
+      },
+      "indicators": {
+        "passed": 6,
+        "cases": 8,
+        "known_gaps": 2
+      },
+      "narrative": {
+        "passed": 6,
+        "cases": 6,
+        "known_gaps": 0
+      }
+    }
+  },
+  "lint": {
+    "issues": 0,
+    "exit_code": 0
+  },
+  "types": {
+    "errors": 0,
+    "summary": "Success: no issues found in 12 source files"
+  },
+  "security": {
+    "bandit_issues": {},
+    "bandit_suppressed_with_reason": 3,
+    "dependency_vulns": 0,
+    "dependencies_audited": 76
+  },
+  "complexity": {
+    "functions": 174,
+    "by_rank": {
+      "A": 122,
+      "B": 36,
+      "C": 14,
+      "D": 1,
+      "E": 1
+    },
+    "worst": [
+      [
+        "demo",
+        "run_demo",
+        34,
+        "E"
+      ],
+      [
+        "report",
+        "render_html",
+        23,
+        "D"
+      ],
+      [
+        "config",
+        "load_config",
+        17,
+        "C"
+      ],
+      [
+        "bundle",
+        "_write_bundle",
+        17,
+        "C"
+      ],
+      [
+        "cli",
+        "cmd_pipe",
+        15,
+        "C"
+      ]
+    ],
+    "maintainability": {
+      "cli": 19.7,
+      "buffer": 45.4,
+      "report": 9.7,
+      "stats": 56.5,
+      "config": 42.3,
+      "ros2": 48.9,
+      "__init__": 100.0,
+      "demo": 51.5,
+      "signing": 49.3,
+      "bundle": 39.2,
+      "triggers": 22.3,
+      "recorder": 36.0
+    }
+  },
+  "packaging": {
+    "built": true,
+    "twine_check": true,
+    "size_kb": {
+      ".whl": 56,
+      ".tar.gz": 131
+    },
+    "clean_install_demo_verify": true
+  },
+  "mutation": {
+    "triggers": {
+      "sampled": 40,
+      "killed": 33
+    },
+    "signing": {
+      "sampled": 17,
+      "killed": 17
+    },
+    "buffer": {
+      "sampled": 40,
+      "killed": 21
+    },
+    "bundle": {
+      "sampled": 34,
+      "killed": 23
+    },
+    "recorder": {
+      "sampled": 40,
+      "killed": 26
+    }
+  },
+  "mutation_before": {
+    "triggers": {
+      "killed": 28,
+      "sampled": 40
+    },
+    "signing": {
+      "killed": 13,
+      "sampled": 17
+    },
+    "buffer": {
+      "killed": 16,
+      "sampled": 40
+    },
+    "bundle": {
+      "killed": 10,
+      "sampled": 34
+    },
+    "recorder": {
+      "killed": 18,
+      "sampled": 40
+    }
+  }
+}
