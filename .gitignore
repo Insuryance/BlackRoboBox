@@ -13,3 +13,4 @@ demo-out/
 *.pem.pub
 !tests/**/*.pem
 validation/results/quick/
+.coverage

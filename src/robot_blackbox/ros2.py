@@ -133,7 +133,7 @@ def main(config_path: str) -> int:  # pragma: no cover - needs a ROS 2 install
     try:  # Humble+: Ctrl-C shuts the context down and spin() raises this instead of KeyboardInterrupt
         from rclpy.executors import ExternalShutdownException
     except ImportError:  # pragma: no cover - very old rclpy
-        ExternalShutdownException = KeyboardInterrupt  # type: ignore[misc,assignment]  # noqa: N806
+        ExternalShutdownException = KeyboardInterrupt  # noqa: N806
 
     node = BlackBoxNode()
     try:

@@ -57,7 +57,7 @@ Each item is sized to be one PR. Comment on (or open) an issue before starting a
 
 1. **Adapters for more stacks.** A `examples/lerobot_record.py` that wraps a real LeRobot control loop; a MAVLink/PX4 bridge (`pymavlink` into `rbb pipe`); an Isaac Sim extension. Copy the shape of `examples/learned_policy_loop.py`.
 2. **`rbb stats` filters.** `--since/--until`, `--robot`, and a `--format markdown` output for pasting into weekly reports.
-3. **Report polish.** Split `render_html` (the least maintainable function per [docs/QUALITY.md](docs/QUALITY.md)) into a small template plus helpers; then show each charted signal's value at the trigger, link the timeline rows to the charts, and add a print stylesheet.
+3. **Report polish.** Link each timeline row to its chart, and let a reader hover a chart to read values (keep the report free of external assets; a few lines of inline JS are fine).
 4. **Type checking.** The package ships `py.typed`; add `mypy --strict` to CI and fix what it finds, one module per PR.
 5. **Docs.** A generated API reference (mkdocs plus mkdocstrings) and a "recipes" page (fall detection, takeover logging, policy-version comparisons).
 

@@ -6,6 +6,7 @@ works offline on the robot and is reproducible.
 
 from __future__ import annotations
 
+import bisect
 import html
 import json
 import math
@@ -363,7 +364,7 @@ def _downsample(ts: List[float], vs: List[float], n: int = 600) -> Tuple[List[fl
 
 
 def svg_chart(ts: List[float], vs: List[float], t_min: float, t_max: float, post_end: float,
-              events: List[Tuple[float, str]], accent: bool) -> str:
+              events: List[Tuple[float, str]], accent: bool, label: str = "signal") -> str:
     W, H, L, R, T, B = 560, 150, 52, 12, 12, 26
     ts, vs = _downsample(ts, vs)
     lo, hi = min(vs), max(vs)
@@ -380,7 +381,7 @@ def svg_chart(ts: List[float], vs: List[float], t_min: float, t_max: float, post
         return T + (hi - v) / (hi - lo) * (H - T - B)
 
     pts = " ".join(f"{X(t):.1f},{Y(v):.1f}" for t, v in zip(ts, vs))
-    parts = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img">']
+    parts = [f'<svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label="{html.escape(label)}">']
     parts.append(f'<rect x="{X(0):.1f}" y="{T}" width="{max(0.0, X(post_end) - X(0)):.1f}" '
                  f'height="{H - T - B}" class="post"/>')
     for frac in (0, 0.5, 1):
@@ -477,6 +478,10 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;
 .ctitle{font-size:12.5px;margin-bottom:4px}.ctitle small{color:var(--muted)}
 .ok{color:var(--ok);font-weight:600}.bad{color:var(--crit);font-weight:600}
 footer{margin-top:40px;color:var(--muted);font-size:12px}
+@media print{:root{--bg:#fff;--card:#fff;--ink:#000;--muted:#444;--line:#ccc;--acc:#1d4ed8;--post:rgba(220,38,38,.08)}
+body{font-size:11pt}main{max-width:none;padding:0}.grid2{grid-template-columns:1fr 1fr}.card,.kpi,tr{break-inside:avoid}
+h2{break-after:avoid}.badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media (max-width:600px){.grid2{grid-template-columns:1fr}}
 """
 
 
@@ -487,79 +492,131 @@ def _kpi_label(trig: Dict[str, Any]) -> str:
     return f"{trig.get('field') or trig.get('name', 'trigger')} {trig.get('threshold', '')}".strip()
 
 
-def render_html(m: Dict[str, Any], series: Series, indicators: List[Dict[str, Any]],
-                integ: Dict[str, Any], counts: Dict[str, int]) -> str:
+def _value_at(ts: List[float], vs: List[float], t: float = 0.0) -> Optional[float]:
+    """The last value at or before ``t`` (seconds relative to the trigger)."""
+    i = bisect.bisect_right(ts, t) - 1
+    return vs[i] if i >= 0 else None
+
+
+def _md_inline(s: str) -> str:
+    """Escape, then turn `backticks` into <code>."""
+    parts = html.escape(s).split("`")
+    return "".join(f"<code>{p}</code>" if i % 2 else p for i, p in enumerate(parts))
+
+
+def _rows(cells: Iterable[Iterable[str]]) -> str:
+    return "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in cells)
+
+
+def _kv_table(d: Dict[str, Any], empty: str) -> str:
     e = html.escape
-    trig = m["trigger"]
-    t0 = trig["time_ns"]
-    w = m["window"]
-    t_min, t_max = (w["start_ns"] - t0) / 1e9, (w["end_ns"] - t0) / 1e9
-    events = [((ev["time_ns"] - t0) / 1e9, ev["name"]) for ev in m.get("events", [])]
-    robot = m.get("robot", {})
-    total = sum(counts.values())
+    rows = "".join(f"<tr><th>{e(str(k))}</th><td>{e(str(v))}</td></tr>" for k, v in d.items())
+    return f'<div class="card"><table>{rows or f"<tr><td>{empty}</td></tr>"}</table></div>'
 
-    def md_inline(s: str) -> str:
-        out, parts = [], e(s).split("`")
-        for i, p in enumerate(parts):
-            out.append(f"<code>{p}</code>" if i % 2 else p)
-        return "".join(out)
 
-    integ_html = (
-        f'<span class="{"ok" if integ["hash_ok"] else "bad"}">{"✓ recording hash matches" if integ["hash_ok"] else "✗ recording was modified"}</span>'
-        f' · <span class="{"ok" if integ["signature_ok"] else ("bad" if integ["signed"] else "")}">'
-        f'{"✓ signed: " if integ["signature_ok"] else ("✗ " if integ["signed"] else "")}{e(integ["signature_msg"])}</span>'
-    )
+def _table(title: str, headers: List[str], body: str) -> str:
+    head = "".join(f"<th>{h}</th>" for h in headers)
+    return f'<h2>{title}</h2><div class="card"><table><tr>{head}</tr>{body}</table></div>'
+
+
+def _html_header(m: Dict[str, Any], trig: Dict[str, Any], robot: Dict[str, Any]) -> str:
+    e = html.escape
+    when = trig["time"].replace("T", " ").replace("Z", " UTC")
+    sub = " · ".join(e(str(x)) for x in (when, robot.get("model"), robot.get("site")) if x)
+    return (f'<span class="badge {e(m["severity"])}">{e(m["severity"])}</span> '
+            f'<span class="sub">{e(m["category"].replace("_", " "))} · {e(m["incident_id"])}</span>'
+            f'<h1>{e(m["title"])}</h1><div class="sub">{sub}</div>')
+
+
+def _html_kpis(m: Dict[str, Any], trig: Dict[str, Any], counts: Dict[str, int]) -> str:
+    e, w = html.escape, m["window"]
     kpis = [
         (e(_fmt(trig.get("value", "—"))), e(_kpi_label(trig))),
         (f"{w['pre_seconds']:g}s + {w['post_seconds']:g}s", "captured before + after"),
         (str(len(counts)), "channels"),
-        (f"{total:,}", "messages"),
+        (f"{sum(counts.values()):,}", "messages"),
         (str(len(m.get("events", []))), "events in window"),
     ]
-    charts = []
+    return '<div class="kpis">' + "".join(f'<div class="kpi"><b>{v}</b><span>{lbl}</span></div>'
+                                          for v, lbl in kpis) + "</div>"
+
+
+def _html_charts(m: Dict[str, Any], series: Series, indicators: List[Dict[str, Any]]) -> str:
+    e, trig, w = html.escape, m["trigger"], m["window"]
+    t0 = trig["time_ns"]
+    t_min, t_max = (w["start_ns"] - t0) / 1e9, (w["end_ns"] - t0) / 1e9
+    events = [((ev["time_ns"] - t0) / 1e9, ev["name"]) for ev in m.get("events", [])]
+    cards = []
     for ch, f, accent in _pick_fields(series, indicators, trig):
         ts, vs = series[ch][f]
         if len(ts) < 2:
             continue
-        charts.append(
-            f'<div class="card"><div class="ctitle"><b>{e(f)}</b> <small>{e(ch)} · {len(ts)} pts</small></div>'
-            f"{svg_chart(ts, vs, t_min, t_max, (w['end_ns'] - t0) / 1e9, events, accent)}</div>"
-        )
-    rows_ev = "".join(
-        f"<tr><td>{(ev['time_ns'] - t0) / 1e9:+.3f} s</td><td><b>{e(ev['name'])}</b></td>"
-        f"<td><span class='badge {e(ev['severity'])}'>{e(ev['severity'])}</span></td><td>{e(ev['category'])}</td>"
-        f"<td>{e(ev.get('message', ''))}</td></tr>"
-        for ev in m.get("events", [])
-    )
-    rows_ind = "".join(
-        f"<tr><td>{e(d['channel'])}</td><td><code>{e(d['field'])}</code></td><td>{e(describe_change(d))}</td><td>{_fmt(d['baseline'])}</td>"
-        f"<td>{_fmt(d['recent'])}</td><td>{_onset(d, ' s')}</td><td>{d['score']:.1f}</td></tr>"
-        for d in indicators
-    )
-    rows_ch = "".join(
-        f"<tr><td><code>{e(c['name'])}</code></td><td>{c['messages']:,}</td><td>{e(c['encoding'])}</td>"
-        f"<td>{c.get('dropped_by_memory_limit', 0)}</td></tr>"
-        for c in m.get("channels", [])
-    )
-    rows_robot = "".join(f"<tr><th>{e(str(k))}</th><td>{e(str(v))}</td></tr>" for k, v in robot.items())
-    ctx = m.get("context") or {}
-    rows_ctx = "".join(f"<tr><th>{e(str(k))}</th><td>{e(str(v))}</td></tr>" for k, v in ctx.items())
+        at = _value_at(ts, vs)
+        facts = f"{len(ts)} pts · range {_fmt(min(vs))}…{_fmt(max(vs))}"
+        if at is not None:
+            facts = f"at trigger <b>{e(_fmt(at))}</b> · " + facts
+        label = f"{f} on {ch} from {t_min:+g} s to {t_max:+g} s"
+        cards.append(f'<div class="card"><div class="ctitle"><b>{e(f)}</b> <small>{e(ch)} · {facts}</small></div>'
+                     f"{svg_chart(ts, vs, t_min, t_max, t_max, events, accent, label)}</div>")
+    return "".join(cards)
 
+
+def _html_tables(m: Dict[str, Any], indicators: List[Dict[str, Any]]) -> str:
+    e, t0 = html.escape, m["trigger"]["time_ns"]
+    timeline = _rows(
+        (f"{(ev['time_ns'] - t0) / 1e9:+.3f} s", f"<b>{e(ev['name'])}</b>",
+         f"<span class='badge {e(ev['severity'])}'>{e(ev['severity'])}</span>", e(ev["category"]),
+         e(ev.get("message", "")))
+        for ev in m.get("events", []))
+    out = _table("Timeline", ["t", "Event", "Severity", "Category", "Detail"], timeline)
+    if indicators:
+        rows = _rows(
+            (e(d["channel"]), f"<code>{e(d['field'])}</code>", e(describe_change(d)), _fmt(d["baseline"]),
+             _fmt(d["recent"]), _onset(d, " s"), f"{d['score']:.1f}")
+            for d in indicators)
+        out += _table("Leading indicators",
+                      ["Channel", "Field", "Change", "Baseline", f"Last {RECENT_S:g} s", "Onset", "Score"], rows)
+    return out
+
+
+def _html_integrity(m: Dict[str, Any], integ: Dict[str, Any]) -> str:
+    e = html.escape
+    hash_part = ('<span class="ok">✓ recording hash matches</span>' if integ["hash_ok"]
+                 else '<span class="bad">✗ recording was modified</span>')
+    if integ["signature_ok"]:
+        sig_cls, sig_mark = "ok", "✓ signed: "
+    elif integ["signed"]:
+        sig_cls, sig_mark = "bad", "✗ "
+    else:
+        sig_cls, sig_mark = "", ""
+    seq = m.get("chain", {}).get("sequence")
+    return (f'<h2>Integrity</h2><div class="card">{hash_part} · '
+            f'<span class="{sig_cls}">{sig_mark}{e(integ["signature_msg"])}</span><br>'
+            f'<span class="sub">SHA-256 <code>{integ["sha256"]}</code> · chain #{seq}</span></div>')
+
+
+def render_html(m: Dict[str, Any], series: Series, indicators: List[Dict[str, Any]],
+                integ: Dict[str, Any], counts: Dict[str, int]) -> str:
+    """A self-contained, single-file HTML report (no scripts, no external assets)."""
+    e, trig = html.escape, m["trigger"]
+    robot = m.get("robot", {})
+    channels = _rows(
+        (f"<code>{e(c['name'])}</code>", f"{c['messages']:,}", e(c["encoding"]), str(c.get("dropped_by_memory_limit", 0)))
+        for c in m.get("channels", []))
+    story = "".join(f"<p>{_md_inline(s)}</p>" for s in narrative(m, indicators))
+    version = e(m.get("recorder", {}).get("version", ""))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(m['title'])}</title><style>{_CSS}</style></head>
 <body><main>
-<span class="badge {e(m['severity'])}">{e(m['severity'])}</span> <span class="sub">{e(m['category'].replace('_', ' '))} · {e(m['incident_id'])}</span>
-<h1>{e(m['title'])}</h1>
-<div class="sub">{' · '.join(e(str(x)) for x in (trig['time'].replace('T', ' ').replace('Z', ' UTC'), robot.get('model'), robot.get('site')) if x)}</div>
-<div class="kpis">{''.join(f'<div class="kpi"><b>{v}</b><span>{lbl}</span></div>' for v, lbl in kpis)}</div>
-<h2>What happened</h2><div class="card story">{''.join(f'<p>{md_inline(s)}</p>' for s in narrative(m, indicators))}</div>
-<h2>Timeline</h2><div class="card"><table><tr><th>t</th><th>Event</th><th>Severity</th><th>Category</th><th>Detail</th></tr>{rows_ev}</table></div>
-{f'<h2>Leading indicators</h2><div class="card"><table><tr><th>Channel</th><th>Field</th><th>Change</th><th>Baseline</th><th>Last {RECENT_S:g} s</th><th>Onset</th><th>Score</th></tr>{rows_ind}</table></div>' if indicators else ''}
-<h2>Signals</h2><p class="sub">Red line = trigger. Shaded = post-trigger capture. Dashed = other events.</p><div class="grid2">{''.join(charts)}</div>
-<h2>Robot and context</h2><div class="grid2"><div class="card"><table>{rows_robot or '<tr><td>not set</td></tr>'}</table></div><div class="card"><table>{rows_ctx or '<tr><td>no context set</td></tr>'}</table></div></div>
-<h2>Channels</h2><div class="card"><table><tr><th>Channel</th><th>Messages</th><th>Encoding</th><th>Dropped (memory cap)</th></tr>{rows_ch}</table></div>
-<h2>Integrity</h2><div class="card">{integ_html}<br><span class="sub">SHA-256 <code>{integ['sha256']}</code> · chain #{m.get('chain', {}).get('sequence')}</span></div>
-<footer>Generated by robot-blackbox {e(m.get('recorder', {}).get('version', ''))}. Replay every channel by opening <code>{RECORDING}</code> in an MCAP viewer such as Foxglove or PlotJuggler. Verify with <code>rbb verify {e(m['incident_id'])}</code>.</footer>
+{_html_header(m, trig, robot)}
+{_html_kpis(m, trig, counts)}
+<h2>What happened</h2><div class="card story">{story}</div>
+{_html_tables(m, indicators)}
+<h2>Signals</h2><p class="sub">Red line = trigger. Shaded = post-trigger capture. Dashed = other events.</p><div class="grid2">{_html_charts(m, series, indicators)}</div>
+<h2>Robot and context</h2><div class="grid2">{_kv_table(robot, "not set")}{_kv_table(m.get("context") or {}, "no context set")}</div>
+{_table("Channels", ["Channel", "Messages", "Encoding", "Dropped (memory cap)"], channels)}
+{_html_integrity(m, integ)}
+<footer>Generated by robot-blackbox {version}. Replay every channel by opening <code>{RECORDING}</code> in an MCAP viewer such as Foxglove or PlotJuggler. Verify with <code>rbb verify {e(m['incident_id'])}</code>.</footer>
 </main></body></html>"""
 
 

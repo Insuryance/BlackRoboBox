@@ -14,6 +14,14 @@
 - Live ROS 2 integration test in CI: real node, real publishers, collision + manual trigger.
 - `integration/ros2/Dockerfile` (any distro via `ROS_DISTRO`), built and smoke-tested in CI.
 - Dependabot (pip, Actions, Docker) and CodeQL scanning.
+- Report: each chart shows the value at the trigger and the min..max range; charts carry
+  accessible labels; a print stylesheet (two charts per row, no split cards).
+- `scripts/screenshots.py` regenerates the README report images.
+
+### Changed
+- Report: phones get one chart per column (charts used to need 520 px and overflowed).
+- `render_html` split into small helpers (complexity D to A); output otherwise unchanged.
+- `.coverage` is no longer committed.
 
 ## 0.1.1 (2026-12-14)
 
