@@ -21,8 +21,8 @@ jobs:
           - os: windows-latest
             python: "3.12"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]" pytest-cov
@@ -39,8 +39,8 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]" mypy types-PyYAML bandit pip-audit build twine
@@ -64,8 +64,8 @@ jobs:
   validation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev,validation]"
@@ -73,7 +73,7 @@ jobs:
         env:
           RBB_SKIP_PERF_GATES: "1"
         run: python validation/run_all.py --quick
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: validation-report
@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     container: ros:jazzy
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install into a real ROS 2 Jazzy environment
         shell: bash
         run: |
@@ -96,7 +96,7 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build the ROS 2 image
         run: docker build -t blackrobobox:ros2 -f integration/ros2/Dockerfile .
       - name: Smoke test the image
